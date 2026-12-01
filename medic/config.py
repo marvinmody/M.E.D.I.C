@@ -56,3 +56,10 @@ MAX_CAMERA_TILT_DEG = 30.0
 # 2 mm/px, so width is recorded but not used for the grade yet.
 POTHOLE_SEVERITY_M = (0.35, 0.70)   # low < 0.35 m <= moderate < 0.70 m <= high
 CRACK_SEVERITY_M = (1.0, 2.5)       # low < 1.0 m <= moderate < 2.5 m <= high
+
+# GPS association (SG-09, SG-10). Proposed 200 ms frame/telemetry budget.
+TIMESTAMP_TOLERANCE_S = 0.200
+
+# Two observations of the same class closer than this (plus half the size
+# of the larger defect) are treated as one defect (SG-11).
+DUPLICATE_RADIUS_M = 1.5
