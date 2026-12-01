@@ -101,9 +101,21 @@ def _working_gray(image: np.ndarray, width: int = 1024) -> np.ndarray:
     return gray
 
 
+def _sharpness(gray: np.ndarray) -> float:
+    """Smaller of the x and y second-derivative variances.
+
+    A plain Laplacian misses motion blur, because blur along one direction
+    leaves the other direction sharp. Taking the weaker axis catches it.
+    """
+    g = gray.astype(np.float64)
+    dxx = cv2.Sobel(g, cv2.CV_64F, 2, 0, ksize=3).var()
+    dyy = cv2.Sobel(g, cv2.CV_64F, 0, 2, ksize=3).var()
+    return float(min(dxx, dyy))
+
+
 def sharpness_score(image: np.ndarray) -> float:
-    """Variance of the Laplacian. Low values mean there are few edges (blur)."""
-    return float(cv2.Laplacian(_working_gray(image), cv2.CV_64F).var())
+    """Low values mean the frame has few edges in at least one direction (blur)."""
+    return _sharpness(_working_gray(image))
 
 
 def assess_quality(image: np.ndarray) -> QualityReport:
@@ -113,7 +125,7 @@ def assess_quality(image: np.ndarray) -> QualityReport:
     report = QualityReport(
         width=w,
         height=h,
-        sharpness=float(cv2.Laplacian(gray, cv2.CV_64F).var()),
+        sharpness=_sharpness(gray),
         brightness=float(gray.mean()),
         saturated_fraction=float(np.mean(gray >= 250)),
     )
