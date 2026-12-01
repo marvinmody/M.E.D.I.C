@@ -12,12 +12,13 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from flask import Blueprint, Response, current_app, jsonify, request, send_file
+from flask import Blueprint, Response, current_app, jsonify, render_template, request, send_file
 
 from backend.database import connect, row_to_dict
 from backend.ingest import IngestError, ingest_frame
 from medic import __version__
 from medic.quality import InvalidImage
+from medic.reports import hazards_geojson, hazards_kml, priority_order, summarize
 
 api = Blueprint("api", __name__)
 log = logging.getLogger("medic.api")
@@ -398,3 +399,44 @@ def hazard_crop(hazard_id: int):
         crop = cv2.resize(crop, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     ok, buf = cv2.imencode(".jpg", crop, [cv2.IMWRITE_JPEG_QUALITY, 85])
     return Response(np.asarray(buf).tobytes(), mimetype="image/jpeg")
+
+
+# --------------------------------------------------------------- reports
+
+
+def _report_data(inspection_id: int):
+    with db() as conn:
+        inspection = get_inspection(conn, inspection_id)
+        hazards = [row_to_dict(r) for r in conn.execute(
+            "SELECT * FROM hazards WHERE inspection_id = ? ORDER BY id", (inspection_id,))]
+        images = [row_to_dict(r) for r in conn.execute(
+            "SELECT * FROM images WHERE inspection_id = ? ORDER BY id", (inspection_id,))]
+    return inspection, hazards, images
+
+
+@api.get("/inspections/<int:inspection_id>/report")
+def inspection_report(inspection_id: int):
+    """Maintenance report, HTML by default or ?format=json."""
+    inspection, hazards, images = _report_data(inspection_id)
+    summary = summarize(inspection, hazards, images)
+    if request.args.get("format") == "json":
+        by_id = {h["id"]: h for h in hazards}
+        return jsonify({"summary": summary, "hazards": [by_id[i] for i in summary["priority"]]})
+    return render_template("report.html", inspection=inspection, summary=summary,
+                           hazards=priority_order(hazards))
+
+
+@api.get("/inspections/<int:inspection_id>/export.geojson")
+def export_geojson(inspection_id: int):
+    inspection, hazards, _ = _report_data(inspection_id)
+    resp = jsonify(hazards_geojson(inspection, hazards))
+    resp.mimetype = "application/geo+json"
+    resp.headers["Content-Disposition"] = f'attachment; filename="medic_inspection_{inspection_id}.geojson"'
+    return resp
+
+
+@api.get("/inspections/<int:inspection_id>/export.kml")
+def export_kml(inspection_id: int):
+    inspection, hazards, _ = _report_data(inspection_id)
+    return Response(hazards_kml(inspection, hazards), mimetype="application/vnd.google-earth.kml+xml",
+                    headers={"Content-Disposition": f'attachment; filename="medic_inspection_{inspection_id}.kml"'})

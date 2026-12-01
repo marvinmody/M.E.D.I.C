@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MEDIC report: inspection {{ inspection.id }}</title>
+<style>
+  :root { --ink: #17233b; --muted: #5b6577; --line: #d9dee7; --navy: #16294a;
+          --high: #d62a2a; --moderate: #f58c1c; --low: #c9a400; --uncertain: #8a8f98; }
+  * { box-sizing: border-box; }
+  body { font: 14px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif; color: var(--ink);
+         margin: 0; background: #f4f6f9; }
+  .page { max-width: 1000px; margin: 24px auto; background: #fff; padding: 36px 44px;
+          box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  header { display: flex; justify-content: space-between; align-items: flex-start;
+           border-bottom: 3px solid var(--navy); padding-bottom: 14px; margin-bottom: 22px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 28px 0 10px; color: var(--navy); }
+  .muted { color: var(--muted); }
+  .brand { font-weight: 700; letter-spacing: .08em; color: var(--navy); text-align: right; }
+  .cards { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+  .card { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; }
+  .card b { display: block; font-size: 22px; }
+  .card span { color: var(--muted); font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .sev { display: inline-block; padding: 1px 8px; border-radius: 10px; color: #fff; font-size: 12px; font-weight: 600; }
+  .sev.high { background: var(--high); } .sev.moderate { background: var(--moderate); }
+  .sev.low { background: var(--low); } .sev.uncertain { background: var(--uncertain); }
+  .thumb { width: 96px; height: 72px; object-fit: cover; border-radius: 4px; border: 1px solid var(--line); }
+  .flag { color: #9a5b00; font-size: 12px; }
+  ul.notes { margin: 6px 0; padding-left: 18px; }
+  footer { margin-top: 30px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; }
+  .actions { max-width: 1000px; margin: 16px auto 0; display: flex; gap: 8px; }
+  .actions a, .actions button { font: inherit; padding: 6px 12px; border: 1px solid var(--line);
+         background: #fff; border-radius: 4px; color: var(--ink); text-decoration: none; cursor: pointer; }
+  @media print {
+    body { background: #fff; } .page { box-shadow: none; margin: 0; padding: 0; max-width: none; }
+    .actions { display: none; } tr { page-break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<div class="actions">
+  <a href="/#/inspection/{{ inspection.id }}">Back to dashboard</a>
+  <button onclick="window.print()">Print / save as PDF</button>
+  <a href="/inspections/{{ inspection.id }}/export.geojson">GeoJSON</a>
+  <a href="/inspections/{{ inspection.id }}/export.kml">KML</a>
+</div>
+<div class="page">
+  <header>
+    <div>
+      <h1>Pavement inspection report</h1>
+      <div>{{ inspection.location }}</div>
+      <div class="muted">Inspection #{{ inspection.id }} &middot; {{ inspection.inspected_at }} &middot; status: {{ inspection.status }}</div>
+    </div>
+    <div class="brand">MEDIC<div class="muted" style="font-weight:400;letter-spacing:0;font-size:12px">Generated {{ summary.generated_at.replace('T', ' ') }}</div></div>
+  </header>
+
+  <div class="cards">
+    <div class="card"><b>{{ summary.hazards }}</b><span>hazards</span></div>
+    <div class="card"><b style="color:var(--high)">{{ summary.by_severity.high }}</b><span>high</span></div>
+    <div class="card"><b style="color:var(--moderate)">{{ summary.by_severity.moderate }}</b><span>moderate</span></div>
+    <div class="card"><b style="color:var(--low)">{{ summary.by_severity.low }}</b><span>low</span></div>
+    <div class="card"><b>{{ summary.needs_review }}</b><span>need review</span></div>
+    <div class="card"><b>{{ summary.frames }}</b><span>frames ({{ summary.frames_skipped }} skipped)</span></div>
+  </div>
+
+  <h2>Repair priority</h2>
+  {% if hazards %}
+  <table>
+    <thead><tr><th>#</th><th>View</th><th>Hazard</th><th>Severity</th><th>Size</th><th>Location</th><th>Seen</th><th>Notes</th></tr></thead>
+    <tbody>
+    {% for h in hazards %}
+      <tr>
+        <td>{{ loop.index }}</td>
+        <td>{% if h.image_id %}<img class="thumb" src="/hazards/{{ h.id }}/crop.jpg" alt="hazard {{ h.id }}">{% endif %}</td>
+        <td><b>{{ h.category|title }}</b> #{{ h.id }}<br><span class="muted">{{ h.source }}{% if h.confidence %}, conf {{ '%.2f'|format(h.confidence) }}{% endif %}</span></td>
+        <td><span class="sev {{ h.severity }}">{{ h.severity }}</span></td>
+        <td>{% if h.length_m %}{{ '%.2f'|format(h.length_m) }} m{% if h.area_m2 %}<br><span class="muted">{{ '%.2f'|format(h.area_m2) }} m&sup2;</span>{% endif %}{% else %}<span class="muted">not measured</span>{% endif %}</td>
+        <td>{% if h.latitude is not none %}<a href="https://www.openstreetmap.org/?mlat={{ h.latitude }}&mlon={{ h.longitude }}#map=20/{{ h.latitude }}/{{ h.longitude }}">{{ '%.6f'|format(h.latitude) }}, {{ '%.6f'|format(h.longitude) }}</a>
+            {% if h.location_quality and h.location_quality != 'good' %}<br><span class="flag">location {{ h.location_quality }}</span>{% endif %}
+            {% else %}<span class="flag">no location</span>{% endif %}</td>
+        <td>{{ h.observations or 1 }}&times;</td>
+        <td>{% if h.review_status == 'needs_review' %}<span class="flag">needs review</span><br>{% endif %}<span class="muted">{{ h.severity_reason or h.description or '' }}</span></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">No hazards recorded for this inspection.</p>
+  {% endif %}
+
+  <h2>Data quality</h2>
+  <ul class="notes">
+    <li>{{ summary.frames }} frame(s) received{% if summary.route_length_m %}, about {{ '%.0f'|format(summary.route_length_m) }} m of route covered{% endif %}.</li>
+    {% for reason, n in summary.skipped_reasons.items() %}<li>{{ n }} frame(s) not analyzed: {{ reason }}.</li>{% endfor %}
+    {% if summary.without_location %}<li>{{ summary.without_location }} hazard(s) have no usable location and are not in the map exports.</li>{% endif %}
+    {% for q, n in summary.location_quality.items() if q not in ('good', 'manual') %}<li>{{ n }} hazard location(s) marked {{ q }}.</li>{% endfor %}
+    {% if summary.dismissed %}<li>{{ summary.dismissed }} detection(s) dismissed by an operator are not listed.</li>{% endif %}
+    {% if summary.detectors %}<li>Detector: {{ summary.detectors|join(', ') }}.</li>{% endif %}
+  </ul>
+
+  <footer>
+    MEDIC {{ summary.software_version }}. Severity grades use the proposed thresholds from the
+    Milestone 2.4 test plan (potholes by largest dimension, cracks by visible length) and still need team approval.
+    Depth is not measured from aerial images. Confirm high severity items on site before scheduling work.
+  </footer>
+</div>
+</body>
+</html>
