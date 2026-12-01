@@ -23,7 +23,7 @@ from pathlib import Path
 if __package__ in (None, ""):  # started as a script, make the repo importable
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from flask import Flask, jsonify  # noqa: E402
+from flask import Flask, jsonify, render_template  # noqa: E402
 from werkzeug.exceptions import HTTPException  # noqa: E402
 
 from backend import database  # noqa: E402
@@ -52,6 +52,9 @@ def create_app(overrides: dict | None = None) -> Flask:
     if overrides:
         app.config.update(overrides)
 
+    # Flask resolves relative paths in send_file against the package folder,
+    # so make the upload folder absolute up front
+    app.config["UPLOAD_DIR"] = str(Path(app.config["UPLOAD_DIR"]).resolve())
     setup_logging(app)
     database.initialize_database(app.config["DATABASE"])
     Path(app.config["UPLOAD_DIR"]).mkdir(parents=True, exist_ok=True)
@@ -59,6 +62,11 @@ def create_app(overrides: dict | None = None) -> Flask:
     app.extensions["medic_pipeline"] = pipeline
     app.register_blueprint(api)
     app.register_blueprint(missions)
+
+    @app.get("/")
+    def dashboard():
+        return render_template("index.html")
+
     register_error_handlers(app)
     log.info("MEDIC backend ready (db=%s, detector=%s)", Path(app.config["DATABASE"]).name,
              pipeline.detector_info()["name"])

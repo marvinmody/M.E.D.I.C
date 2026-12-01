@@ -70,7 +70,7 @@ class TruthDefect:
 
 class MissionSimulator:
     def __init__(self, start=HUDSON_ST_START, heading_deg: float = HUDSON_ST_HEADING,
-                 length_m: float = 80.0, altitude_m: float = 10.0,
+                 length_m: float = 80.0, altitude_m: float = 8.0,
                  frame_size: tuple[int, int] = (1920, 1080), overlap: float = 0.3,
                  speed_mps: float = 3.0, gps_noise_m: float = 0.3, potholes: int = 6,
                  cracks: int = 5, faults: bool = True, seed: int = 7):

@@ -58,7 +58,7 @@ def start_demo_mission():
     data = request.get_json(silent=True) or {}
     seed = data.get("seed")
     seed = int(seed) if isinstance(seed, int) and not isinstance(seed, bool) else int(time.time()) % 10000
-    location = "Hudson St by Stevens campus, Hoboken (simulated flight)"
+    location = "Hudson St by Stevens campus (simulated)"
 
     with db() as conn:
         cur = conn.execute("INSERT INTO inspections (location, notes, uuid) VALUES (?, ?, ?)",

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MEDIC road inspection</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="wordmark">MEDIC</span>
+    <span class="brand-sub">Road inspection</span>
+  </div>
+  <div class="topbar-right">
+    <span id="detector" class="detector" title="Active defect detector"></span>
+    <label id="key-field" class="key-field" hidden>
+      <span>API key</span>
+      <input id="api-key" type="password" autocomplete="off" spellcheck="false">
+    </label>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="sidebar" aria-label="Inspections">
+    <button id="demo-btn" class="btn btn-paint" type="button">Fly demo mission</button>
+    <p class="hint">Simulated drone pass along Hudson St with synthetic road imagery.</p>
+
+    <form id="new-form" class="new-form">
+      <label for="new-location">New inspection</label>
+      <div class="row">
+        <input id="new-location" type="text" placeholder="Street or area" maxlength="200" required>
+        <button class="btn" type="submit">Create</button>
+      </div>
+    </form>
+
+    <h2 class="side-title">Inspections</h2>
+    <ul id="inspection-list" class="inspection-list"></ul>
+  </aside>
+
+  <main class="main" id="main">
+    <section id="empty" class="empty" hidden>
+      <h1>No inspections yet</h1>
+      <p>Fly the demo mission to watch frames go through detection, severity grading and
+         geotagging, or create an inspection and upload your own road photos.</p>
+    </section>
+
+    <section id="inspection" hidden>
+      <div class="summary">
+        <div class="summary-text">
+          <h1 id="insp-title"></h1>
+          <p id="insp-meta" class="muted"></p>
+          <p id="insp-sentence" class="sentence"></p>
+          <div id="sev-bar" class="sev-bar" role="img"></div>
+          <div id="mission" class="mission" hidden>
+            <div class="mission-label" id="mission-label" aria-live="polite"></div>
+            <div class="mission-track"><div id="mission-fill" class="mission-fill"></div></div>
+          </div>
+        </div>
+        <nav class="exports" aria-label="Report and exports">
+          <a id="report-link" class="btn" target="_blank" rel="noopener">Open report</a>
+          <a id="geojson-link" class="link">GeoJSON</a>
+          <a id="kml-link" class="link">KML</a>
+        </nav>
+      </div>
+
+      <div class="workspace">
+        <div id="map" class="map" aria-label="Map of the route and detected hazards"></div>
+        <section id="detail" class="detail" aria-live="polite"></section>
+      </div>
+
+      <section class="block">
+        <h2>Frames <span id="frame-count" class="count"></span></h2>
+        <div id="filmstrip" class="filmstrip"></div>
+      </section>
+
+      <section class="block">
+        <h2>Repair priority <span id="hazard-count" class="count"></span></h2>
+        <div class="table-wrap">
+          <table class="hazards">
+            <thead>
+              <tr><th>Hazard</th><th>Severity</th><th>Size</th><th>Confidence</th><th>Seen</th>
+                  <th>Location</th><th>Review</th><th><span class="sr-only">Actions</span></th></tr>
+            </thead>
+            <tbody id="hazard-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="block">
+        <h2>Add road photos</h2>
+        <form id="upload-form" class="upload">
+          <label id="drop" class="drop" for="files">
+            <input id="files" type="file" accept="image/*" multiple>
+            <span id="drop-text">Drop JPEG or PNG frames here, or choose files</span>
+          </label>
+          <details class="gps">
+            <summary>Add a GPS position for these photos</summary>
+            <div class="gps-fields">
+              <label>Latitude <input name="latitude" inputmode="decimal" placeholder="40.7449"></label>
+              <label>Longitude <input name="longitude" inputmode="decimal" placeholder="-74.0256"></label>
+              <label>Altitude (m) <input name="altitude_m" inputmode="decimal" placeholder="10"></label>
+              <label>Heading (deg) <input name="heading_deg" inputmode="decimal" placeholder="0"></label>
+              <label>Gimbal tilt (deg) <input name="tilt_deg" inputmode="decimal" placeholder="0"></label>
+            </div>
+            <p class="hint">Without altitude the system can't measure size, so severity is marked uncertain.</p>
+          </details>
+          <button class="btn btn-ink" type="submit" id="upload-btn" disabled>Upload and analyze</button>
+          <span id="upload-status" class="muted" aria-live="polite"></span>
+        </form>
+      </section>
+    </section>
+  </main>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+</body>
+</html>

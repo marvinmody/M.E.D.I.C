@@ -391,20 +391,20 @@ def generate_road_strip(rng: np.random.Generator, length_m: float, width_m: floa
     for kind, frac in zip(kinds, slots):
         y = frac * H + rng.uniform(-0.03, 0.03) * H
         if kind == "pothole":
-            radius = rng.uniform(0.2, 0.5) / gsd_m
+            radius = rng.uniform(0.14, 0.45) / gsd_m
             x = rng.uniform(lane_min + radius, lane_max - radius)
             if abs(x - cx) < radius + 0.2 / gsd_m:  # keep off the center line
                 x += (radius + 0.4 / gsd_m) * (1 if x >= cx else -1)
             ann = draw_pothole(img, (x, y), radius, rng)
         elif rng.random() < 0.6:
             # longitudinal crack, runs with the road
-            length = rng.uniform(1.2, 3.5) / gsd_m
+            length = rng.uniform(0.7, 3.2) / gsd_m
             heading = rng.choice([math.pi / 2, -math.pi / 2]) + rng.normal(0, 0.12)
             x = rng.uniform(lane_min + 0.3 / gsd_m, lane_max - 0.3 / gsd_m)
             ann = draw_crack(img, (x, y), heading, length, rng)
         else:
             # transverse crack, kept shorter than the road is wide
-            length = rng.uniform(1.0, road_width_m - 2.0) / gsd_m
+            length = rng.uniform(0.7, road_width_m - 2.0) / gsd_m
             heading = rng.normal(0, 0.12)
             ann = draw_crack(img, (lane_min, y), heading, length, rng)
         if ann:

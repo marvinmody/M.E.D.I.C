@@ -28,6 +28,8 @@ SEVERITIES = ("low", "moderate", "high", "uncertain")
 SEVERITY_ALIASES = {"medium": "moderate"}
 INSPECTION_STATUSES = ("pending", "in_progress", "complete")
 REVIEW_STATUSES = ("unreviewed", "needs_review", "confirmed", "dismissed")
+CROP_COLORS = {"high": (38, 45, 198), "moderate": (26, 112, 226), "low": (85, 127, 63),
+               "uncertain": (150, 144, 139)}  # BGR, same as the dashboard
 
 
 class ApiError(Exception):
@@ -371,10 +373,25 @@ def image_detail(image_id: int):
 
 @api.get("/images/<int:image_id>/file")
 def image_file(image_id: int):
+    """The stored frame. ?width=N returns a downscaled JPEG for thumbnails."""
     variant = request.args.get("variant", "annotated")
     if variant not in ("annotated", "original"):
         raise ApiError("variant must be annotated or original")
-    return send_file(_image_path(_image_row(image_id), variant))
+    path = _image_path(_image_row(image_id), variant)
+    width = request.args.get("width", type=int)
+    if not width:
+        return send_file(path)
+    if not 32 <= width <= 1920:
+        raise ApiError("width must be between 32 and 1920")
+    image = cv2.imread(str(path))
+    if image is None:
+        raise ApiError("image file could not be read", 404)
+    if image.shape[1] > width:
+        image = cv2.resize(image, (width, round(image.shape[0] * width / image.shape[1])),
+                           interpolation=cv2.INTER_AREA)
+    ok, buf = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 80])
+    return Response(np.asarray(buf).tobytes(), mimetype="image/jpeg",
+                    headers={"Cache-Control": "max-age=3600"})
 
 
 @api.get("/hazards/<int:hazard_id>/crop.jpg")
@@ -387,11 +404,15 @@ def hazard_crop(hazard_id: int):
     hazard = row_to_dict(hazard)
     if not hazard.get("image_id") or not hazard.get("bbox"):
         raise ApiError("hazard has no image", 404)
-    image = cv2.imread(str(_image_path(_image_row(hazard["image_id"]), "annotated")))
+    image = cv2.imread(str(_image_path(_image_row(hazard["image_id"]), "original")))
     if image is None:
         raise ApiError("image file could not be read", 404)
     h, w = image.shape[:2]
     x1, y1, x2, y2 = hazard["bbox"]
+    # crop the original and draw a thin outline, the annotated frame's labels
+    # would be huge at this zoom
+    color = CROP_COLORS.get(hazard["severity"], CROP_COLORS["uncertain"])
+    cv2.rectangle(image, (int(x1) - 3, int(y1) - 3), (int(x2) + 3, int(y2) + 3), color, 2)
     pad = max(40.0, 0.35 * max(x2 - x1, y2 - y1))
     crop = image[int(max(0, y1 - pad)):int(min(h, y2 + pad)), int(max(0, x1 - pad)):int(min(w, x2 + pad))]
     scale = 360 / max(crop.shape[:2])

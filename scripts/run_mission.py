@@ -27,7 +27,7 @@ from medic.simulation import MissionSimulator, compare_with_truth  # noqa: E402
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run a simulated MEDIC inspection flight.")
     parser.add_argument("--url", default="http://127.0.0.1:5000")
-    parser.add_argument("--location", default="Hudson St by Stevens campus, Hoboken (simulated flight)")
+    parser.add_argument("--location", default="Hudson St by Stevens campus (simulated)")
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--length", type=float, default=80.0, help="route length in meters")
     parser.add_argument("--delay", type=float, default=0.3, help="pause between frames (s)")

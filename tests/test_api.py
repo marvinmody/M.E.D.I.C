@@ -214,3 +214,10 @@ def test_mm13_unexpected_errors_hide_details(app):
     assert resp.status_code == 500
     assert "hunter2" not in resp.get_data(as_text=True)
     assert "error_id" in resp.get_json()
+
+
+def test_dashboard_page_served(client):
+    resp = client.get("/")
+    assert resp.status_code == 200 and b"MEDIC" in resp.data
+    assert client.get("/static/js/dashboard.js").status_code == 200
+    assert client.get("/static/css/dashboard.css").status_code == 200
