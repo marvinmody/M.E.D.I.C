@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.db
+.env
+.pytest_cache/
+
+# runtime output
+logs/
+backend/uploads/
+data/generated/
+
+# model weights are large, download them instead of committing
+models/*
+!models/README.md
