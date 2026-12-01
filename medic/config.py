@@ -43,3 +43,16 @@ MODEL_INPUT_SIZE = 640
 # Below REVIEW it is dropped. Both values are proposed.
 CONFIDENCE_ACCEPT = env_float("MEDIC_CONF_ACCEPT", 0.50)
 CONFIDENCE_REVIEW = env_float("MEDIC_CONF_REVIEW", 0.30)
+
+# Measurement (SG-07). Sizes are only trusted inside the envelope we expect
+# to validate: 2-40 m above the road and at most 30 degrees of gimbal tilt.
+VALIDATED_ALTITUDE_M = (2.0, 40.0)
+MAX_CAMERA_TILT_DEG = 30.0
+
+# Severity rules (SG-08), proposed, the team still has to approve them.
+# Potholes use the largest visible dimension because depth cannot be
+# measured from a single image (Table XXVIII). Cracks use visible length.
+# LTPP grades cracks by mean width, which needs imagery finer than about
+# 2 mm/px, so width is recorded but not used for the grade yet.
+POTHOLE_SEVERITY_M = (0.35, 0.70)   # low < 0.35 m <= moderate < 0.70 m <= high
+CRACK_SEVERITY_M = (1.0, 2.5)       # low < 1.0 m <= moderate < 2.5 m <= high
