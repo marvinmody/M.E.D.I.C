@@ -25,3 +25,15 @@ def env_float(name: str, default: float) -> float:
 # SIYI A8 Mini horizontal field of view. Used to turn altitude into a ground
 # sample distance until a real camera calibration exists.
 CAMERA_HFOV_DEG = env_float("MEDIC_CAMERA_HFOV", 81.0)
+MIN_RESOLUTION = (1920, 1080)  # HW-FR-2
+
+# Image quality gate (SG-02). Sharpness is the variance of the Laplacian on a
+# 1024 px wide copy. Sharp synthetic frames score 55-110 and blurred ones
+# 2-11, so 20 leaves margin on both sides. Needs retuning on real imagery.
+MIN_SHARPNESS = env_float("MEDIC_MIN_SHARPNESS", 20.0)
+MIN_BRIGHTNESS = 40.0
+MAX_BRIGHTNESS = 215.0
+MAX_SATURATED_FRACTION = 0.25
+
+# Model input size used by the letterbox step (SG-03).
+MODEL_INPUT_SIZE = 640
