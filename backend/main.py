@@ -29,6 +29,7 @@ from werkzeug.exceptions import HTTPException  # noqa: E402
 from backend import database  # noqa: E402
 from backend.api import ApiError, api  # noqa: E402
 from backend.logs import setup_logging  # noqa: E402
+from backend.missions import missions  # noqa: E402
 from medic.detectors import DetectorManager  # noqa: E402
 from medic.pipeline import InspectionPipeline  # noqa: E402
 
@@ -57,6 +58,7 @@ def create_app(overrides: dict | None = None) -> Flask:
     pipeline = InspectionPipeline(DetectorManager(app.config["DETECTOR"]))
     app.extensions["medic_pipeline"] = pipeline
     app.register_blueprint(api)
+    app.register_blueprint(missions)
     register_error_handlers(app)
     log.info("MEDIC backend ready (db=%s, detector=%s)", Path(app.config["DATABASE"]).name,
              pipeline.detector_info()["name"])
