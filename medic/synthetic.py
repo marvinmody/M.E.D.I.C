@@ -315,7 +315,7 @@ def generate_sample(rng: np.random.Generator, size: tuple[int, int] = (1280, 720
     placed: list[tuple[float, float, float]] = []
     for _ in range(potholes):
         for _attempt in range(20):
-            radius = rng.uniform(0.025, 0.09) * w
+            radius = rng.uniform(0.025, 0.075) * w
             cx = rng.uniform(radius + 10, w - radius - 10)
             cy = rng.uniform(radius + 10, h - radius - 10)
             if all(math.hypot(cx - px, cy - py) > radius + pr + 25 for px, py, pr in placed):
@@ -391,7 +391,7 @@ def generate_road_strip(rng: np.random.Generator, length_m: float, width_m: floa
     for kind, frac in zip(kinds, slots):
         y = frac * H + rng.uniform(-0.03, 0.03) * H
         if kind == "pothole":
-            radius = rng.uniform(0.15, 0.5) / gsd_m
+            radius = rng.uniform(0.2, 0.5) / gsd_m
             x = rng.uniform(lane_min + radius, lane_max - radius)
             if abs(x - cx) < radius + 0.2 / gsd_m:  # keep off the center line
                 x += (radius + 0.4 / gsd_m) * (1 if x >= cx else -1)

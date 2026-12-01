@@ -37,3 +37,9 @@ MAX_SATURATED_FRACTION = 0.25
 
 # Model input size used by the letterbox step (SG-03).
 MODEL_INPUT_SIZE = 640
+
+# Confidence policy (SG-06). At or above ACCEPT a detection is reported.
+# Between REVIEW and ACCEPT it is kept but flagged for an operator to check.
+# Below REVIEW it is dropped. Both values are proposed.
+CONFIDENCE_ACCEPT = env_float("MEDIC_CONF_ACCEPT", 0.50)
+CONFIDENCE_REVIEW = env_float("MEDIC_CONF_REVIEW", 0.30)
