@@ -1,0 +1,307 @@
+"""JSON API for inspections and hazards (Tables XXXVII and XXXVIII)."""
+
+from __future__ import annotations
+
+import hmac
+import logging
+import math
+import uuid
+from functools import wraps
+
+from flask import Blueprint, current_app, jsonify, request
+
+from backend.database import connect, row_to_dict
+from medic import __version__
+
+api = Blueprint("api", __name__)
+log = logging.getLogger("medic.api")
+
+CATEGORIES = ("pothole", "crack", "other")
+SEVERITIES = ("low", "moderate", "high", "uncertain")
+SEVERITY_ALIASES = {"medium": "moderate"}
+INSPECTION_STATUSES = ("pending", "in_progress", "complete")
+REVIEW_STATUSES = ("unreviewed", "needs_review", "confirmed", "dismissed")
+
+
+class ApiError(Exception):
+    def __init__(self, message: str, status: int = 400):
+        super().__init__(message)
+        self.message = message
+        self.status = status
+
+
+def db():
+    return connect(current_app.config["DATABASE"])
+
+
+def json_body() -> dict:
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        raise ApiError("request body must be a JSON object")
+    return data
+
+
+def require_key(view):
+    """Write endpoints need X-API-Key when MEDIC_API_KEY is set (MM-14)."""
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        expected = current_app.config.get("API_KEY")
+        if expected:
+            given = request.headers.get("X-API-Key", "")
+            if not hmac.compare_digest(given.encode(), expected.encode()):
+                log.warning("rejected %s %s: missing or wrong API key", request.method, request.path)
+                return jsonify({"error": "valid X-API-Key header required"}), 401
+        return view(*args, **kwargs)
+    return wrapper
+
+
+def optional_coordinate(data: dict, key: str, limit: float):
+    value = data.get(key)
+    if value is None or value == "":
+        return None
+    if isinstance(value, bool):
+        raise ApiError(f"{key} must be a number")
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        raise ApiError(f"{key} must be a number")
+    if not math.isfinite(value) or not -limit <= value <= limit:
+        raise ApiError(f"{key} must be between -{limit:g} and {limit:g}")
+    return value
+
+
+def normalize_severity(value) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ApiError("severity must be a nonempty string")
+    value = SEVERITY_ALIASES.get(value.strip().lower(), value.strip().lower())
+    if value not in SEVERITIES:
+        raise ApiError(f"severity must be one of {', '.join(SEVERITIES)}")
+    return value
+
+
+def get_inspection(conn, inspection_id: int) -> dict:
+    row = conn.execute("SELECT * FROM inspections WHERE id = ?", (inspection_id,)).fetchone()
+    if row is None:
+        raise ApiError("inspection not found", 404)
+    return dict(row)
+
+
+def inspection_summary(conn, inspection_id: int) -> dict:
+    hazards = conn.execute(
+        "SELECT category, severity, review_status FROM hazards "
+        "WHERE inspection_id = ? AND review_status != 'dismissed'", (inspection_id,)).fetchall()
+    images = conn.execute(
+        "SELECT COUNT(*) AS n, COALESCE(SUM(skipped_reason IS NOT NULL), 0) AS skipped, "
+        "COALESCE(SUM(location_quality != 'good'), 0) AS uncertain_location "
+        "FROM images WHERE inspection_id = ?", (inspection_id,)).fetchone()
+    by_category = {c: 0 for c in CATEGORIES}
+    by_severity = {s: 0 for s in SEVERITIES}
+    for h in hazards:
+        by_category[h["category"]] = by_category.get(h["category"], 0) + 1
+        by_severity[h["severity"]] = by_severity.get(h["severity"], 0) + 1
+    return {
+        "hazards": len(hazards),
+        "by_category": by_category,
+        "by_severity": by_severity,
+        "needs_review": sum(h["review_status"] == "needs_review" for h in hazards),
+        "images": images["n"],
+        "images_skipped": images["skipped"],
+        "images_uncertain_location": images["uncertain_location"],
+    }
+
+
+# ---------------------------------------------------------------- health
+
+
+@api.get("/health")
+def health():
+    manager = current_app.extensions["medic_pipeline"].detector
+    return jsonify({
+        "status": "ok",
+        "project": "MEDIC",
+        "version": __version__,
+        "detector": manager.info(),
+        "auth_required": bool(current_app.config.get("API_KEY")),
+    })
+
+
+# ----------------------------------------------------------- inspections
+
+
+@api.get("/inspections")
+def list_inspections():
+    with db() as conn:
+        rows = conn.execute("""
+            SELECT i.*,
+                   (SELECT COUNT(*) FROM hazards h
+                     WHERE h.inspection_id = i.id AND h.review_status != 'dismissed') AS hazard_count,
+                   (SELECT COUNT(*) FROM images m WHERE m.inspection_id = i.id) AS image_count
+            FROM inspections i ORDER BY i.id DESC
+        """).fetchall()
+    return jsonify([dict(r) for r in rows])
+
+
+@api.post("/inspections")
+@require_key
+def create_inspection():
+    data = request.get_json(silent=True) or {}
+    location = data.get("location") if isinstance(data, dict) else None
+    if not isinstance(location, str) or not location.strip():
+        return jsonify({"error": "location is required"}), 400
+    location = location.strip()
+    if len(location) > 200:
+        raise ApiError("location must be at most 200 characters")
+    notes = data.get("notes") or ""
+    if not isinstance(notes, str):
+        raise ApiError("notes must be a string")
+
+    record_uuid = str(uuid.uuid4())
+    with db() as conn:
+        cur = conn.execute("INSERT INTO inspections (location, notes, uuid) VALUES (?, ?, ?)",
+                           (location, notes.strip(), record_uuid))
+        inspection_id = cur.lastrowid
+    log.info("created inspection %d (%s)", inspection_id, location)
+    return jsonify({"id": inspection_id, "uuid": record_uuid, "location": location,
+                    "status": "pending"}), 201
+
+
+@api.get("/inspections/<int:inspection_id>")
+def inspection_detail(inspection_id: int):
+    with db() as conn:
+        inspection = get_inspection(conn, inspection_id)
+        inspection["summary"] = inspection_summary(conn, inspection_id)
+    return jsonify(inspection)
+
+
+@api.patch("/inspections/<int:inspection_id>")
+@require_key
+def update_inspection(inspection_id: int):
+    data = json_body()
+    status = data.get("status")
+    if status is not None and status not in INSPECTION_STATUSES:
+        raise ApiError(f"status must be one of {', '.join(INSPECTION_STATUSES)}")
+    notes = data.get("notes")
+    if notes is not None and not isinstance(notes, str):
+        raise ApiError("notes must be a string")
+    with db() as conn:
+        current = get_inspection(conn, inspection_id)
+        conn.execute("UPDATE inspections SET status = ?, notes = ?, updated_at = CURRENT_TIMESTAMP "
+                     "WHERE id = ?", (status or current["status"],
+                                      current["notes"] if notes is None else notes, inspection_id))
+        inspection = get_inspection(conn, inspection_id)
+    return jsonify(inspection)
+
+
+@api.get("/inspections/<int:inspection_id>/hazards")
+def inspection_hazards(inspection_id: int):
+    with db() as conn:
+        get_inspection(conn, inspection_id)
+        rows = conn.execute("SELECT * FROM hazards WHERE inspection_id = ? ORDER BY id",
+                            (inspection_id,)).fetchall()
+    return jsonify([row_to_dict(r) for r in rows])
+
+
+# --------------------------------------------------------------- hazards
+
+
+@api.get("/hazards")
+def list_hazards():
+    filters, params = [], []
+    for key in ("inspection_id", "category", "severity", "review_status"):
+        value = request.args.get(key)
+        if value:
+            filters.append(f"{key} = ?")
+            params.append(value)
+    where = f"WHERE {' AND '.join(filters)}" if filters else ""
+    with db() as conn:
+        rows = conn.execute(f"SELECT * FROM hazards {where} ORDER BY id DESC", params).fetchall()
+    return jsonify([row_to_dict(r) for r in rows])
+
+
+@api.post("/hazards")
+@require_key
+def create_hazard():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        raise ApiError("request body must be a JSON object")
+
+    required = ("inspection_id", "category", "severity")
+    if any(data.get(f) is None or data.get(f) == "" for f in required):
+        return jsonify({"error": "inspection_id, category, and severity are required"}), 400
+    try:
+        if isinstance(data["inspection_id"], bool):
+            raise TypeError
+        inspection_id = int(data["inspection_id"])
+    except (ValueError, TypeError):
+        return jsonify({"error": "inspection_id must be an integer"}), 400
+
+    category = data["category"]
+    if not isinstance(category, str) or category.strip().lower() not in CATEGORIES:
+        raise ApiError(f"category must be one of {', '.join(CATEGORIES)}")
+    category = category.strip().lower()
+    severity = normalize_severity(data["severity"])
+    latitude = optional_coordinate(data, "latitude", 90)
+    longitude = optional_coordinate(data, "longitude", 180)
+    if (latitude is None) != (longitude is None):
+        raise ApiError("latitude and longitude must be given together")
+    description = data.get("description") or ""
+    if not isinstance(description, str):
+        raise ApiError("description must be a string")
+    record_uuid = data.get("uuid") or str(uuid.uuid4())
+    if not isinstance(record_uuid, str):
+        raise ApiError("uuid must be a string")
+
+    with db() as conn:
+        get_inspection(conn, inspection_id)
+        if conn.execute("SELECT 1 FROM hazards WHERE uuid = ?", (record_uuid,)).fetchone():
+            raise ApiError("a hazard with this uuid already exists", 409)
+        cur = conn.execute(
+            """INSERT INTO hazards (inspection_id, category, severity, description, latitude,
+                                    longitude, uuid, source, review_status)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 'manual', 'confirmed')""",
+            (inspection_id, category, severity, description.strip(), latitude, longitude, record_uuid))
+        hazard_id = cur.lastrowid
+    return jsonify({"id": hazard_id, "uuid": record_uuid, "inspection_id": inspection_id}), 201
+
+
+@api.get("/hazards/<int:hazard_id>")
+def hazard_detail(hazard_id: int):
+    with db() as conn:
+        row = conn.execute("SELECT * FROM hazards WHERE id = ?", (hazard_id,)).fetchone()
+    if row is None:
+        raise ApiError("hazard not found", 404)
+    return jsonify(row_to_dict(row))
+
+
+@api.patch("/hazards/<int:hazard_id>")
+@require_key
+def update_hazard(hazard_id: int):
+    """Operator review: confirm, dismiss or regrade a hazard."""
+    data = json_body()
+    updates, params = [], []
+    if "review_status" in data:
+        if data["review_status"] not in REVIEW_STATUSES:
+            raise ApiError(f"review_status must be one of {', '.join(REVIEW_STATUSES)}")
+        updates.append("review_status = ?")
+        params.append(data["review_status"])
+    if "severity" in data:
+        updates.append("severity = ?")
+        params.append(normalize_severity(data["severity"]))
+        updates.append("severity_reason = ?")
+        params.append("set by operator")
+    if "description" in data:
+        if not isinstance(data["description"], str):
+            raise ApiError("description must be a string")
+        updates.append("description = ?")
+        params.append(data["description"].strip())
+    if not updates:
+        raise ApiError("nothing to update (review_status, severity or description)")
+
+    with db() as conn:
+        if conn.execute("SELECT 1 FROM hazards WHERE id = ?", (hazard_id,)).fetchone() is None:
+            raise ApiError("hazard not found", 404)
+        # a changed record has to be sent to the remote database again
+        conn.execute(f"UPDATE hazards SET {', '.join(updates)}, sync_status = 'pending' WHERE id = ?",
+                     params + [hazard_id])
+        row = conn.execute("SELECT * FROM hazards WHERE id = ?", (hazard_id,)).fetchone()
+    return jsonify(row_to_dict(row))

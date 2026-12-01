@@ -1,8 +1,49 @@
+import logging
+
 import cv2
 import numpy as np
 import pytest
 
 from medic.synthetic import generate_sample
+
+
+def _close_log_handlers():
+    logger = logging.getLogger("medic")
+    for handler in list(logger.handlers):
+        if getattr(handler, "_medic", False):
+            logger.removeHandler(handler)
+            handler.close()
+
+
+@pytest.fixture
+def app_factory(tmp_path):
+    """Build backend apps that use a throwaway database and folders."""
+    from backend.main import create_app
+
+    def _make(**overrides):
+        config = {
+            "TESTING": True,
+            "DATABASE": str(tmp_path / "medic-test.db"),
+            "UPLOAD_DIR": str(tmp_path / "uploads"),
+            "LOG_DIR": str(tmp_path / "logs"),
+            "DETECTOR": "baseline",
+            "API_KEY": None,
+        }
+        config.update(overrides)
+        return create_app(config)
+
+    yield _make
+    _close_log_handlers()
+
+
+@pytest.fixture
+def app(app_factory):
+    return app_factory()
+
+
+@pytest.fixture
+def client(app):
+    return app.test_client()
 
 
 @pytest.fixture

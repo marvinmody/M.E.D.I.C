@@ -1,125 +1,97 @@
+"""MEDIC backend entry point.
 
-from flask import Flask, jsonify, request
-from database import get_connection, initialize_database
+    python backend/main.py                 # http://127.0.0.1:5000
+    python backend/main.py --port 5001 --db backend/remote.db
 
-app = Flask(__name__)
-initialize_database()
+Environment variables:
+    MEDIC_DB          SQLite file (default backend/medic.db)
+    MEDIC_UPLOAD_DIR  where uploaded and annotated frames are kept
+    MEDIC_DETECTOR    "baseline" or a path to YOLO weights
+    MEDIC_API_KEY     if set, write requests need an X-API-Key header
+    MEDIC_DEBUG       set to 1 for Flask debug mode (never on a shared network)
+"""
 
+from __future__ import annotations
 
-@app.get("/health")
-def health():
-    return jsonify({
-        "status": "ok",
-        "project": "MEDIC"
-    })
+import argparse
+import logging
+import os
+import sys
+import uuid
+from pathlib import Path
 
+if __package__ in (None, ""):  # started as a script, make the repo importable
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-@app.get("/inspections")
-def get_inspections():
-    with get_connection() as connection:
-        rows = connection.execute(
-            "SELECT * FROM inspections ORDER BY id DESC"
-        ).fetchall()
+from flask import Flask, jsonify  # noqa: E402
+from werkzeug.exceptions import HTTPException  # noqa: E402
 
-    return jsonify([dict(row) for row in rows])
+from backend import database  # noqa: E402
+from backend.api import ApiError, api  # noqa: E402
+from backend.logs import setup_logging  # noqa: E402
+from medic.detectors import DetectorManager  # noqa: E402
+from medic.pipeline import InspectionPipeline  # noqa: E402
 
-
-@app.post("/inspections")
-def create_inspection():
-    data = request.get_json(silent=True) or {}
-    location = data.get("location")
-
-    if not isinstance(location, str) or not location.strip():
-        return jsonify({"error": "location is required"}), 400
-
-    with get_connection() as connection:
-        cursor = connection.execute(
-            "INSERT INTO inspections (location) VALUES (?)",
-            (location.strip(),)
-        )
-        inspection_id = cursor.lastrowid
-
-    return jsonify({
-        "id": inspection_id,
-        "location": location.strip(),
-        "status": "pending"
-    }), 201
+BACKEND_DIR = Path(__file__).resolve().parent
+ROOT = BACKEND_DIR.parent
+log = logging.getLogger("medic.app")
 
 
-@app.get("/hazards")
-def get_hazards():
-    with get_connection() as connection:
-        rows = connection.execute(
-            "SELECT * FROM hazards ORDER BY id DESC"
-        ).fetchall()
+def create_app(overrides: dict | None = None) -> Flask:
+    app = Flask(__name__)
+    app.config.update(
+        DATABASE=os.environ.get("MEDIC_DB", str(database.DEFAULT_DATABASE)),
+        UPLOAD_DIR=os.environ.get("MEDIC_UPLOAD_DIR", str(BACKEND_DIR / "uploads")),
+        LOG_DIR=os.environ.get("MEDIC_LOG_DIR", str(ROOT / "logs")),
+        DETECTOR=os.environ.get("MEDIC_DETECTOR", "baseline"),
+        API_KEY=os.environ.get("MEDIC_API_KEY") or None,
+        MAX_CONTENT_LENGTH=25 * 1024 * 1024,
+        JSON_SORT_KEYS=False,
+    )
+    if overrides:
+        app.config.update(overrides)
 
-    return jsonify([dict(row) for row in rows])
+    setup_logging(app)
+    database.initialize_database(app.config["DATABASE"])
+    Path(app.config["UPLOAD_DIR"]).mkdir(parents=True, exist_ok=True)
+    pipeline = InspectionPipeline(DetectorManager(app.config["DETECTOR"]))
+    app.extensions["medic_pipeline"] = pipeline
+    app.register_blueprint(api)
+    register_error_handlers(app)
+    log.info("MEDIC backend ready (db=%s, detector=%s)", Path(app.config["DATABASE"]).name,
+             pipeline.detector_info()["name"])
+    return app
 
 
-@app.post("/hazards")
-def create_hazard():
-    data = request.get_json(silent=True) or {}
+def register_error_handlers(app: Flask) -> None:
+    @app.errorhandler(ApiError)
+    def api_error(exc: ApiError):
+        return jsonify({"error": exc.message}), exc.status
 
-    required = ("inspection_id", "category", "severity")
+    @app.errorhandler(HTTPException)
+    def http_error(exc: HTTPException):
+        return jsonify({"error": exc.description or exc.name}), exc.code
 
-    if any(
-        data.get(field) is None or data.get(field) == ""
-        for field in required
-    ):
-        return jsonify({
-            "error": "inspection_id, category, and severity are required"
-        }), 400
+    @app.errorhandler(Exception)
+    def unexpected(exc: Exception):
+        # full details go to the log only, the client gets a reference id
+        error_id = uuid.uuid4().hex[:8]
+        log.exception("unhandled error %s", error_id)
+        return jsonify({"error": "internal error", "error_id": error_id}), 500
 
-    try:
-        inspection_id = int(data["inspection_id"])
-    except (ValueError, TypeError):
-        return jsonify({
-            "error": "inspection_id must be an integer"
-        }), 400
 
-    if not all(
-        isinstance(data[key], str) and data[key].strip()
-        for key in ("category", "severity")
-    ):
-        return jsonify({
-            "error": "category and severity must be nonempty strings"
-        }), 400
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Run the MEDIC backend.")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=5000)
+    parser.add_argument("--db", help="SQLite file, overrides MEDIC_DB")
+    args = parser.parse_args()
 
-    with get_connection() as connection:
-        exists = connection.execute(
-            "SELECT 1 FROM inspections WHERE id = ?",
-            (inspection_id,)
-        ).fetchone()
-
-        if not exists:
-            return jsonify({
-                "error": "inspection not found"
-            }), 404
-
-        cursor = connection.execute(
-            """
-            INSERT INTO hazards
-            (inspection_id, category, severity,
-             description, latitude, longitude)
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            (
-                inspection_id,
-                data["category"].strip(),
-                data["severity"].strip(),
-                data.get("description", ""),
-                data.get("latitude"),
-                data.get("longitude")
-            )
-        )
-
-        hazard_id = cursor.lastrowid
-
-    return jsonify({
-        "id": hazard_id,
-        "inspection_id": inspection_id
-    }), 201
+    overrides = {"DATABASE": args.db} if args.db else None
+    app = create_app(overrides)
+    debug = os.environ.get("MEDIC_DEBUG") == "1"
+    app.run(host=args.host, port=args.port, debug=debug, threaded=True)
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    main()
