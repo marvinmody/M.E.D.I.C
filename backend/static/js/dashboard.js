@@ -1248,8 +1248,47 @@ function showStart() {
 
 function chosenFiles() { return [...$("files").files]; }
 
+// Put dropped files into the file input, photos only. Returns how many were kept.
+function choose(fileList) {
+  const photos = [...fileList].filter((f) => f.type.startsWith("image/"));
+  if (!photos.length) {
+    toast("Those are not photos. Use JPEG or PNG files.", { error: true });
+    return 0;
+  }
+  const kept = new DataTransfer();
+  photos.forEach((f) => kept.items.add(f));
+  $("files").files = kept.files;
+  updateDropText();
+  return photos.length;
+}
+
+// small previews of the chosen photos, so it is plain what is about to be analyzed
+let previewUrls = [];
+function renderPreviews(files) {
+  previewUrls.forEach((url) => URL.revokeObjectURL(url));
+  previewUrls = [];
+  const box = $("drop-thumbs");
+  box.innerHTML = "";
+  box.hidden = !files.length;
+  const shown = files.slice(0, 6);
+  for (const file of shown) {
+    const url = URL.createObjectURL(file);
+    previewUrls.push(url);
+    const img = document.createElement("img");
+    img.alt = "";
+    // a photo the browser can't draw (a format it doesn't know) just gets no preview
+    img.onerror = () => { img.remove(); box.hidden = !box.children.length; };
+    img.src = url;
+    box.appendChild(img);
+  }
+  if (files.length > shown.length) {
+    box.insertAdjacentHTML("beforeend", `<span class="more">+${files.length - shown.length}</span>`);
+  }
+}
+
 function updateDropText() {
   const files = chosenFiles();
+  renderPreviews(files);
   $("drop-title").textContent = files.length ? `${plural(files.length, "photo")} ready` : "Drop road photos here";
   $("drop-text").textContent = files.length
     ? `${files.map((f) => f.name).slice(0, 3).join(", ")}${files.length > 3 ? ", ..." : ""}. Choose again to change them.`
@@ -1357,10 +1396,7 @@ function wireDropZone() {
   ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, () => drop.classList.remove("over")));
   drop.addEventListener("drop", (e) => {
     e.preventDefault();
-    if (e.dataTransfer.files.length) {
-      $("files").files = e.dataTransfer.files;
-      updateDropText();
-    }
+    if (e.dataTransfer.files.length) choose(e.dataTransfer.files);
   });
   $("files").addEventListener("change", updateDropText);
 
@@ -1377,8 +1413,7 @@ function wireDropZone() {
       analyzeInto(state.currentId, photos);
     } else {
       showStart();
-      $("files").files = e.dataTransfer.files;
-      updateDropText();
+      choose(photos);
     }
   });
 }

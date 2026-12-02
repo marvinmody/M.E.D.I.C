@@ -710,6 +710,10 @@ input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); out
 .start .sentence { margin: 0; color: var(--text-2); }
 .start .drop { margin: 4px 4px 0; min-height: 190px; align-content: center; gap: 0.35rem; background: var(--surface); border-radius: var(--r-inner); }
 .drop b { font-size: 1.0625rem; font-weight: 600; color: var(--text); }
+.drop-thumbs { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; margin-bottom: 0.55rem; }
+.drop-thumbs img, .drop-thumbs .more { width: 56px; height: 56px; border-radius: var(--r-xs); }
+.drop-thumbs img { object-fit: cover; background: var(--panel); }
+.drop-thumbs .more { display: grid; place-items: center; font-size: 0.8125rem; font-weight: 500; color: var(--text-2); background: var(--fill); }
 .start-fields { display: grid; gap: 0.8rem; margin-top: 4px; padding: 0.9rem 1rem; overflow: visible; }
 .field { display: grid; gap: 0.3rem; font-size: 0.8125rem; color: var(--text-2); }
 .start-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.6rem 1rem; padding: 0.6rem 1rem 0.85rem; }
