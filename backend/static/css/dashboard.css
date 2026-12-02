@@ -235,6 +235,8 @@ input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); out
 .rail-title { font-size: 0.8125rem; font-weight: 500; letter-spacing: 0; color: var(--text-2); margin: 0 0.6rem 0.4rem; }
 .inspection-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .inspection-list button {
+  /* holds the hidden screen reader text, which would otherwise escape a scrolling list */
+  position: relative;
   width: 100%;
   text-align: left;
   font: inherit;
@@ -776,10 +778,29 @@ input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); out
   .detail { max-height: 560px; }
 }
 @media (max-width: 1000px) {
-  .layout { grid-template-columns: 1fr; }
-  .rail { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--hairline-soft); }
-  .main { padding: 1.25rem 1rem 3rem; }
-  .db { margin-top: 0; }
+  /* One column. The sidebar is taken apart so the page can start with the
+     work itself: the two buttons, then the inspections as one row that
+     scrolls sideways, then the page, and the database summary last. */
+  .layout { display: flex; flex-direction: column; }
+  .rail { display: contents; }
+  .rail-start { order: 1; grid-template-columns: 1fr 1fr; padding: 1rem 1rem 0; }
+  .rail-start .btn { height: 2.5rem; }
+  .groups {
+    order: 2;
+    display: flex;
+    gap: 1.25rem;
+    overflow-x: auto;
+    padding: 0.9rem 1rem 0.75rem;
+    border-bottom: 1px solid var(--hairline-soft);
+    scrollbar-width: thin;
+    scrollbar-color: var(--dim) transparent;
+  }
+  .groups section { flex-shrink: 0; }
+  .rail-title { margin: 0 0.6rem 0.25rem; }
+  .inspection-list { display: flex; gap: 4px; }
+  .inspection-list li { flex: 0 0 13.5rem; }
+  .main { order: 3; padding: 1.25rem 1rem 2rem; }
+  .db { order: 4; margin: 0 1rem 2.5rem; }
   .start { margin-top: 0; }
   .start h1 { font-size: 1.75rem; }
 }

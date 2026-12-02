@@ -311,8 +311,10 @@ function inspectionRow(insp) {
 
 // Photos people added come first and stay apart from the demo flights, so
 // real work is never mixed up with the simulation.
+let listShows = null; // the inspection the list was last scrolled to
 function renderInspectionList() {
   const box = $("inspection-list");
+  const scrolled = box.scrollLeft;
   box.innerHTML = "";
   const groups = [
     { title: "Your photos", rows: state.inspections.filter((i) => i.kind !== "demo"),
@@ -333,6 +335,16 @@ function renderInspectionList() {
     }
     box.appendChild(section);
   }
+  // On a narrow window the list is one row that scrolls sideways. Keep it
+  // where the person left it, and bring the open inspection into it once.
+  box.scrollLeft = scrolled;
+  const current = box.querySelector('button[aria-current="true"]');
+  if (current && listShows !== state.currentId && box.scrollWidth > box.clientWidth) {
+    const b = current.getBoundingClientRect();
+    const r = box.getBoundingClientRect();
+    if (b.left < r.left || b.right > r.right) box.scrollLeft += b.left - r.left - 16;
+  }
+  listShows = state.currentId;
 }
 
 function renderInspection() {
