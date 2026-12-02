@@ -18,6 +18,7 @@ const state = {
   selected: null,        // {type: "hazard"|"frame", id}
   autoSelected: null,    // inspection id the worst hazard was preselected for
   mission: null,
+  upload: null,          // photos being analyzed right now: {inspection_id, done, total}
   pollTimer: null,
   apiKey: sessionStorage.getItem("medicApiKey") || "",
   map: null,
@@ -115,6 +116,16 @@ async function loadHealth() {
       : `Photos analyzed with ${label(d)}, demo flight with ${label(demo)}`;
     $("key-field").hidden = !h.auth_required;
     $("api-key").value = state.apiKey;
+    // say on the start screen what will look at the photos
+    const note = $("model-note");
+    if (d.name === "yolo") {
+      note.className = "hint";
+      note.innerHTML = `Each photo is checked by the trained model ${label(d)}.`;
+    } else {
+      note.className = "hint flag";
+      note.textContent = "No trained model is loaded, so photos are checked by the built-in detector. " +
+                         "It was made for the demo images and misses most damage in real photos.";
+    }
   } catch (err) {
     $("detector").textContent = "Server not reachable";
   }
@@ -155,8 +166,6 @@ async function loadInspections() {
   state.inspections = await api("/inspections");
   loadStats();
   renderInspectionList();
-  $("empty").hidden = state.inspections.length > 0;
-  if (!state.inspections.length) $("inspection").hidden = true;
 }
 
 async function loadInspection(id, { quiet = false } = {}) {
@@ -193,12 +202,12 @@ async function selectInspection(id) {
   state.mission = null;
   if (location.hash !== `#/inspection/${id}`) history.replaceState(null, "", `#/inspection/${id}`);
   renderInspectionList();
-  $("empty").hidden = true;
+  $("start").hidden = true;
   $("inspection").hidden = false;
   // a demo mission may still be flying for this inspection (e.g. after a reload).
-  // A finished inspection can't have one, so there is nothing to ask for.
+  // Photo inspections and finished flights can't have one, so there is nothing to ask for.
   const listed = state.inspections.find((i) => i.id === id);
-  if (!listed || listed.status !== "complete") {
+  if (!listed || (listed.kind === "demo" && listed.status !== "complete")) {
     try {
       const m = await api(`/missions/${id}`);
       if (isLive(m)) state.mission = m;
@@ -263,8 +272,10 @@ function renderInspectionList() {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.setAttribute("aria-current", String(insp.id === state.currentId));
-    const live = state.mission && state.mission.inspection_id === insp.id && isLive(state.mission);
-    const sub = live ? '<span class="live">Flying now</span>'
+    const flying = state.mission && state.mission.inspection_id === insp.id && isLive(state.mission);
+    const analyzing = state.upload && state.upload.inspection_id === insp.id;
+    const sub = flying ? '<span class="live">Flying now</span>'
+      : analyzing ? '<span class="live">Analyzing now</span>'
       : `${esc(fmtDate(insp.inspected_at))}, ${plural(insp.image_count || 0, "photo")}`;
     const tally = insp.high_count
       ? `${SEVERITY.glyph("high", { size: 13 })}${insp.high_count}<span class="sr-only"> high severity</span>`
@@ -293,9 +304,15 @@ function renderInspection() {
       (s.route_length_m ? ` along about ${Math.round(s.route_length_m)} m of road` : "") + `: ${parts.join(", ")}.`;
     if (s.needs_review) sentence += ` ${s.needs_review} need${s.needs_review === 1 ? "s" : ""} a second look from a person.`;
   } else {
-    sentence = s.frames ? "No hazards found in the photos so far." : "No photos yet. Add road photos at the bottom of the page.";
+    const busy = state.upload && state.upload.inspection_id === insp.id;
+    sentence = s.frames ? "No hazards found in the photos so far."
+      : busy ? "Analyzing the first photo." : "No photos yet. Use Add photos to bring some in.";
   }
   $("insp-sentence").textContent = sentence;
+
+  // photos can be added to an inspection made from photos, not to a demo flight
+  $("add-btn").hidden = insp.kind === "demo";
+  $("add-btn").disabled = Boolean(state.upload);
 
   renderSteps();
   renderMap();
@@ -350,7 +367,7 @@ function stepNote(key) {
   const s = state.summary;
   const imgs = state.images;
   if (key === "taken") {
-    if (!imgs.length) return "No photos yet. Add road photos at the bottom of the page.";
+    if (!imgs.length) return "No photos yet. Use Add photos at the top of the page.";
     return s.route_length_m
       ? `Taken along about ${Math.round(s.route_length_m)} m of road, in the order the drone flew.`
       : "Uploaded by hand, in the order they arrived.";
@@ -423,7 +440,7 @@ function renderStepBody() {
   const series = state.series || stepSeries();
   const main = series[step.key];
   const count = main.length;
-  const live = isLive(state.mission) && state.mission.inspection_id === state.currentId;
+  const running = progress();
   const at = state.cursor !== null && state.cursor < count ? state.cursor : null;
   const value = at !== null ? main[at] : (count ? main[count - 1] : 0);
 
@@ -449,7 +466,7 @@ function renderStepBody() {
   FLIGHTCHART.render($("plot"), {
     main,
     before: step.before ? series[step.before] : null,
-    slots: live ? state.mission.frames_total || 0 : 0,
+    slots: running ? running.slots : 0,
     cursor: at,
     picked: picked >= 0 ? picked : null,
     empty: "Photos show up here as they are analyzed.",
@@ -476,11 +493,36 @@ function hoverPhoto(index) {
   for (const [imageId, dot] of state.dots) dot.setStyle(dotStyle(imageId, imageId === id));
 }
 
-function renderMission() {
+// what is running for the open inspection, if anything: photos being analyzed or a demo flight
+function progress() {
+  const u = state.upload;
+  if (u && u.inspection_id === state.currentId) {
+    return {
+      label: `Analyzing photo ${Math.min(u.done + 1, u.total)} of ${u.total}`,
+      share: u.done / u.total,
+      slots: state.images.length + (u.total - u.done),
+    };
+  }
   const m = state.mission;
+  if (!m || m.inspection_id !== state.currentId || m.state === "complete") return null;
+  const total = m.frames_total || 0;
+  return {
+    label: {
+      queued: "Starting the demo mission",
+      preparing: "Building the road and the flight path",
+      flying: `Flying: photo ${m.frames_done} of ${total}`,
+      failed: `Demo mission stopped: ${m.error || "unknown error"}`,
+    }[m.state] || m.state,
+    share: m.state === "failed" ? 0 : (total ? m.frames_done / total : 0.02),
+    slots: m.state === "failed" ? 0 : total,
+  };
+}
+
+function renderMission() {
   const fill = $("progress-fill");
   const label = $("mission-label");
-  if (!m || m.inspection_id !== state.currentId || m.state === "complete") {
+  const running = progress();
+  if (!running) {
     // clear the bar at once, animating it back to zero looks like a rewind
     fill.style.transition = "none";
     fill.style.width = "0";
@@ -488,14 +530,8 @@ function renderMission() {
     return;
   }
   fill.style.transition = "";
-  const total = m.frames_total || 0;
-  label.textContent = {
-    queued: "Starting the demo mission",
-    preparing: "Building the road and the flight path",
-    flying: `Flying: photo ${m.frames_done} of ${total}`,
-    failed: `Demo mission stopped: ${m.error || "unknown error"}`,
-  }[m.state] || m.state;
-  fill.style.width = m.state === "failed" ? "0" : `${total ? (100 * m.frames_done) / total : 2}%`;
+  label.textContent = running.label;
+  fill.style.width = `${100 * running.share}%`;
 }
 
 // map ------------------------------------------------------------------
@@ -937,63 +973,119 @@ async function startDemo() {
   }
 }
 
-async function createInspection(e) {
-  e.preventDefault();
-  const input = $("new-location");
-  try {
-    const insp = await api("/inspections", { method: "POST", json: { location: input.value } });
-    input.value = "";
-    await loadInspections();
-    await selectInspection(insp.id);
-    toast("Inspection created. Add road photos at the bottom of the page.");
-  } catch (err) {
-    toast(err.status === 401 ? "Enter the API key in the top bar first." : err.message, { error: true });
-  }
+// the start screen: the first thing shown, and where "Inspect road photos" leads
+function showStart() {
+  stopPolling();
+  state.currentId = null;
+  state.inspection = null;
+  state.selected = null;
+  state.mission = null;
+  if (location.hash !== "#/new") history.replaceState(null, "", "#/new");
+  $("inspection").hidden = true;
+  $("start").hidden = false;
+  renderInspectionList();
+  window.scrollTo(0, 0);
 }
 
 function chosenFiles() { return [...$("files").files]; }
 
 function updateDropText() {
   const files = chosenFiles();
+  $("drop-title").textContent = files.length ? `${plural(files.length, "photo")} ready` : "Drop road photos here";
   $("drop-text").textContent = files.length
-    ? `${plural(files.length, "photo")} ready: ${files.map((f) => f.name).slice(0, 3).join(", ")}${files.length > 3 ? ", ..." : ""}`
-    : "Drop JPEG or PNG photos here, or choose files";
+    ? `${files.map((f) => f.name).slice(0, 3).join(", ")}${files.length > 3 ? ", ..." : ""}. Choose again to change them.`
+    : "or choose files. JPEG or PNG, as many as you like.";
   $("upload-btn").disabled = !files.length;
+  $("upload-btn").textContent = files.length ? `Analyze ${plural(files.length, "photo")}` : "Analyze photos";
 }
 
-async function uploadFiles(e) {
-  e.preventDefault();
-  const files = chosenFiles();
-  if (!files.length || !state.currentId) return;
+// where and how high the photos were taken, if the person filled any of it in
+function gpsFields() {
   const form = $("upload-form");
-  const gps = {};
+  const fields = {};
   for (const name of ["latitude", "longitude", "altitude_m", "heading_deg", "tilt_deg"]) {
     const v = form.elements[name].value.trim();
-    if (v) gps[name] = v;
+    if (v) fields[name] = v;
   }
+  return fields;
+}
+
+// "Analyze photos": make an inspection for them, open it, and start sending them
+async function startInspection(e) {
+  e.preventDefault();
+  const files = chosenFiles();
+  if (!files.length) return;
+  const stamp = new Date().toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  const name = $("new-location").value.trim() || `Road photos, ${stamp}`;
+  const fields = gpsFields();
   $("upload-btn").disabled = true;
-  let done = 0, defects = 0;
+  let insp;
+  try {
+    insp = await api("/inspections", { method: "POST", json: { location: name, notes: "Photos uploaded by hand" } });
+  } catch (err) {
+    toast(err.status === 401 ? "Enter the API key in the top bar first." : err.message, { error: true });
+    updateDropText();
+    return;
+  }
+  $("upload-form").reset();
+  updateDropText();
+  await loadInspections();
+  await selectInspection(insp.id);
+  analyzeInto(insp.id, files, fields);
+}
+
+// Send photos to an inspection one at a time. Each result is shown as it
+// lands, the same way a demo flight fills in, so nothing has to be reloaded.
+async function analyzeInto(inspectionId, files, fields = {}) {
+  if (state.upload) {
+    toast("Photos are still being analyzed. Add more when they finish.", { error: true });
+    return;
+  }
+  state.upload = { inspection_id: inspectionId, done: 0, total: files.length };
+  const open = () => state.currentId === inspectionId;
+  const setStatus = async (status) => {
+    try { await api(`/inspections/${inspectionId}`, { method: "PATCH", json: { status } }); } catch (_) { /* cosmetic */ }
+  };
+  let defects = 0;
   const failures = [];
+  await setStatus("in_progress");
+  renderInspectionList();
+  if (open() && state.inspection) { renderInspection(); renderMission(); }
+
   for (const file of files) {
-    $("upload-status").textContent = `Analyzing ${done + 1} of ${files.length}...`;
     const body = new FormData();
     body.append("image", file);
     body.append("captured_at", String(file.lastModified / 1000));
-    for (const [k, v] of Object.entries(gps)) body.append(k, v);
+    for (const [k, v] of Object.entries(fields)) body.append(k, v);
     try {
-      const result = await api(`/inspections/${state.currentId}/images`, { method: "POST", body });
+      const result = await api(`/inspections/${inspectionId}/images`, { method: "POST", body });
       defects += result.hazards.length;
+      // follow along: open each photo as its result arrives
+      if (open()) state.selected = { type: "frame", id: result.image.id };
     } catch (err) {
-      failures.push(`${file.name}: ${err.message}`);
+      failures.push(`${file.name}: ${err.status === 401 ? "the API key in the top bar is missing or wrong" : err.message}`);
     }
-    done += 1;
+    state.upload.done += 1;
+    if (open()) {
+      try { await loadInspection(inspectionId, { quiet: true }); } catch (_) { /* tried again on the next photo */ }
+      renderMission();
+    }
   }
-  $("upload-status").textContent = "";
-  $("files").value = "";
-  updateDropText();
-  await refresh();
-  if (failures.length) toast(`${failures.length} upload(s) failed. ${failures[0]}`, { error: true });
-  else toast(`Analyzed ${plural(files.length, "photo")}, ${plural(defects, "defect")} found.`);
+
+  state.upload = null;
+  await setStatus("complete");
+  try { await loadInspections(); } catch (_) { /* the list refreshes on the next action */ }
+  if (open()) {
+    try { await loadInspection(inspectionId, { quiet: true }); } catch (_) { /* keep what is shown */ }
+    renderMission();
+    if (state.hazards.length) select("hazard", state.hazards[0].id);
+  }
+  const done = files.length - failures.length;
+  if (failures.length) {
+    toast(`${failures.length} of ${plural(files.length, "photo")} could not be analyzed. ${failures[0]}`, { error: true });
+  } else {
+    toast(`${plural(done, "photo")} analyzed and saved to the database. ${plural(defects, "defect")} found.`);
+  }
 }
 
 function wireDropZone() {
@@ -1011,6 +1103,35 @@ function wireDropZone() {
     }
   });
   $("files").addEventListener("change", updateDropText);
+
+  // photos dropped anywhere else on the page: add them to the open photo
+  // inspection, or take them to the start screen ready to analyze
+  const carriesFiles = (e) => Boolean(e.dataTransfer) && [...e.dataTransfer.types].includes("Files");
+  window.addEventListener("dragover", (e) => { if (carriesFiles(e)) e.preventDefault(); });
+  window.addEventListener("drop", (e) => {
+    if (!carriesFiles(e) || e.target.closest("#drop")) return;
+    e.preventDefault();
+    const photos = [...e.dataTransfer.files].filter((f) => f.type.startsWith("image/"));
+    if (!photos.length) return;
+    if (state.inspection && state.inspection.kind !== "demo") {
+      analyzeInto(state.currentId, photos);
+    } else {
+      showStart();
+      $("files").files = e.dataTransfer.files;
+      updateDropText();
+    }
+  });
+}
+
+// #/inspection/<id> opens that inspection, anything else is the start screen
+async function route() {
+  const m = location.hash.match(/^#\/inspection\/(\d+)/);
+  const id = m ? Number(m[1]) : null;
+  if (id && state.inspections.some((i) => i.id === id)) {
+    if (id !== state.currentId) await selectInspection(id);
+  } else {
+    showStart();
+  }
 }
 
 // --------------------------------------------------------------- start
@@ -1034,28 +1155,26 @@ async function init() {
   $("hazard-scroll").addEventListener("scroll", updateFades);
   new ResizeObserver(() => { renderStepBody(); updateFades(); }).observe($("plot"));
   document.querySelectorAll("#demo-btn, [data-demo]").forEach((b) => { b.onclick = startDemo; });
-  $("new-form").onsubmit = createInspection;
-  $("upload-form").onsubmit = uploadFiles;
+  $("upload-form").onsubmit = startInspection;
+  $("add-btn").onclick = () => $("more-files").click();
+  $("more-files").onchange = (e) => {
+    const photos = [...e.target.files];
+    e.target.value = "";
+    if (photos.length && state.currentId) analyzeInto(state.currentId, photos);
+  };
   $("api-key").onchange = (e) => {
     state.apiKey = e.target.value.trim();
     sessionStorage.setItem("medicApiKey", state.apiKey);
   };
-  window.addEventListener("hashchange", () => {
-    const m = location.hash.match(/^#\/inspection\/(\d+)/);
-    if (m && Number(m[1]) !== state.currentId) selectInspection(Number(m[1]));
-  });
+  window.addEventListener("hashchange", route);
 
   await loadHealth();
   try {
     await loadInspections();
   } catch (err) {
     toast(`Could not load inspections: ${err.message}`, { error: true });
-    return;
   }
-  const m = location.hash.match(/^#\/inspection\/(\d+)/);
-  const wanted = m ? Number(m[1]) : null;
-  const first = state.inspections.find((i) => i.id === wanted) || state.inspections[0];
-  if (first) await selectInspection(first.id);
+  await route();
 }
 
 init();

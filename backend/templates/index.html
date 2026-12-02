@@ -34,17 +34,9 @@
 <div class="layout">
   <aside class="rail" aria-label="Inspections">
     <div class="rail-start">
-      <button id="demo-btn" class="btn btn-primary btn-large btn-wide" type="button">Fly demo mission</button>
-      <p class="hint">A simulated drone flies 75 m of Hudson St. Watch each photo get checked, measured and mapped.</p>
+      <a id="new-btn" class="btn btn-primary btn-large btn-wide" href="#/new">Inspect road photos</a>
+      <button id="demo-btn" class="btn btn-wide" type="button">Fly demo mission</button>
     </div>
-
-    <form id="new-form" class="new-form">
-      <label for="new-location">Inspect your own photos</label>
-      <div class="row-form">
-        <input id="new-location" type="text" placeholder="Street or area" maxlength="200" required>
-        <button class="btn" type="submit">Create</button>
-      </div>
-    </form>
 
     <h2 class="rail-title">Inspections</h2>
     <ul id="inspection-list" class="inspection-list"></ul>
@@ -57,15 +49,56 @@
   </aside>
 
   <main class="main" id="main">
-    <section id="empty" class="empty" hidden>
-      <h1>Find road damage from the air</h1>
+    <!-- the first screen: add real photos. The demo flight is offered below it. -->
+    <section id="start" class="start" hidden>
+      <h1>Inspect road photos</h1>
+      <p class="sentence">Add photos of a road. Each one is checked for potholes and cracks, and the photos
+        and everything found in them are saved to the database.</p>
+
+      <form id="upload-form" class="panel">
+        <label id="drop" class="drop" for="files">
+          <input id="files" type="file" accept="image/*" multiple>
+          <b id="drop-title">Drop road photos here</b>
+          <span id="drop-text">or choose files. JPEG or PNG, as many as you like.</span>
+        </label>
+        <div class="panel-body start-fields">
+          <label class="field">Name
+            <input id="new-location" type="text" placeholder="Street or area (optional)" maxlength="200">
+          </label>
+          <details class="gps">
+            <summary>Add where and how high the photos were taken (optional)</summary>
+            <div class="gps-fields">
+              <label>Latitude <input name="latitude" inputmode="decimal" placeholder="40.7449"></label>
+              <label>Longitude <input name="longitude" inputmode="decimal" placeholder="-74.0256"></label>
+              <label>Height above road (m) <input name="altitude_m" inputmode="decimal" placeholder="10"></label>
+              <label>Heading (degrees) <input name="heading_deg" inputmode="decimal" placeholder="0"></label>
+              <label>Camera tilt (degrees) <input name="tilt_deg" inputmode="decimal" placeholder="0"></label>
+            </div>
+            <p class="hint">Without a height the system can't tell how big a defect is, so its severity is marked uncertain.</p>
+          </details>
+        </div>
+        <div class="start-actions">
+          <button class="btn btn-primary btn-large" type="submit" id="upload-btn" disabled>Analyze photos</button>
+          <p id="model-note" class="hint"></p>
+        </div>
+      </form>
+
       <ol class="how">
-        <li><b>Fly.</b> A drone photographs the road from a known height.</li>
-        <li><b>Detect.</b> Each photo is checked for potholes and cracks, measured, and placed on the map.</li>
-        <li><b>Repair.</b> You get a worst-first list to hand to a road crew.</li>
+        <li><span><b>Add photos.</b> Looking straight down from a known height is best, because then sizes can be measured.</span></li>
+        <li><span><b>Each photo is checked.</b> Blurry ones are set aside. In the rest, potholes and cracks are outlined.</span></li>
+        <li><span><b>Review.</b> You get the photos with the damage marked and a worst-first repair list to confirm, print or export.</span></li>
       </ol>
-      <p>Fly the demo mission to watch it happen, or create an inspection and upload your own road photos.</p>
-      <div><button class="btn btn-primary btn-large" type="button" data-demo>Fly demo mission</button></div>
+
+      <section class="panel" aria-labelledby="demo-title">
+        <header class="panel-head">
+          <div>
+            <h2 id="demo-title">Want to see it work first?</h2>
+            <p>The demo flies a simulated drone along 75 m of Hudson St. Its road images are generated, so it
+              shows the whole process, map included, without any photos of your own.</p>
+          </div>
+          <button class="btn" type="button" data-demo>Fly demo mission</button>
+        </header>
+      </section>
     </section>
 
     <section id="inspection" hidden>
@@ -74,6 +107,8 @@
           <h1 id="insp-title"></h1>
           <p id="insp-meta" class="muted"></p>
         </div>
+        <button id="add-btn" class="btn" type="button" hidden>Add photos</button>
+        <input id="more-files" type="file" accept="image/*" multiple hidden>
       </header>
       <p id="insp-sentence" class="sentence"></p>
 
@@ -143,36 +178,6 @@
           </div>
         </header>
         <div class="panel-body"><div id="filmstrip" class="filmstrip"></div></div>
-      </section>
-
-      <section class="panel" aria-labelledby="upload-title">
-        <header class="panel-head">
-          <div>
-            <h2 id="upload-title">Add road photos</h2>
-            <p>Each photo is analyzed as soon as it arrives. Photos taken straight down from a known height can be measured.</p>
-          </div>
-        </header>
-        <form id="upload-form" class="panel-body upload">
-          <label id="drop" class="drop" for="files">
-            <input id="files" type="file" accept="image/*" multiple>
-            <span id="drop-text">Drop JPEG or PNG photos here, or choose files</span>
-          </label>
-          <details class="gps">
-            <summary>Add where and how high these photos were taken</summary>
-            <div class="gps-fields">
-              <label>Latitude <input name="latitude" inputmode="decimal" placeholder="40.7449"></label>
-              <label>Longitude <input name="longitude" inputmode="decimal" placeholder="-74.0256"></label>
-              <label>Height above road (m) <input name="altitude_m" inputmode="decimal" placeholder="10"></label>
-              <label>Heading (degrees) <input name="heading_deg" inputmode="decimal" placeholder="0"></label>
-              <label>Camera tilt (degrees) <input name="tilt_deg" inputmode="decimal" placeholder="0"></label>
-            </div>
-            <p class="hint">Without a height the system can't tell how big a defect is, so its severity is marked uncertain.</p>
-          </details>
-          <div class="upload-actions">
-            <button class="btn btn-primary" type="submit" id="upload-btn" disabled>Upload and analyze</button>
-            <span id="upload-status" class="muted" aria-live="polite"></span>
-          </div>
-        </form>
       </section>
     </section>
   </main>

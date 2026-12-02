@@ -163,7 +163,7 @@ p { margin: 0; }
   flex-direction: column;
   gap: 1.5rem;
 }
-.rail-start { display: grid; gap: 0.6rem; }
+.rail-start { display: grid; gap: 0.5rem; }
 .main { padding: 1.75rem 2rem 4rem; min-width: 0; max-width: 1480px; }
 
 /* ---- controls */
@@ -227,10 +227,6 @@ input, select {
 }
 input::placeholder { color: var(--text-3); }
 input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); outline-offset: 0; border-color: var(--accent); }
-.new-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.45rem; }
-.new-form label { font-size: 0.8125rem; font-weight: 500; color: var(--text-2); }
-.row-form { display: flex; gap: 0.4rem; min-width: 0; }
-.row-form input { flex: 1 1 0; width: 0; }
 
 /* ---- inspection list */
 .rail-title { font-size: 0.8125rem; font-weight: 500; letter-spacing: 0; color: var(--text-2); margin: 0 0.6rem -1rem; }
@@ -611,8 +607,7 @@ input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); out
 .frame:focus-visible img { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus); }
 .filmstrip .none { color: var(--text-2); font-size: 0.875rem; padding: 0.35rem 0.25rem; }
 
-/* ---- upload */
-.upload { display: grid; gap: 0.9rem; padding: 1rem; }
+/* ---- adding photos */
 .drop {
   display: grid;
   place-items: center;
@@ -633,16 +628,24 @@ input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); out
 .gps summary { cursor: pointer; font-size: 0.8125rem; color: var(--accent); }
 .gps-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.7rem; margin: 0.9rem 0 0.6rem; }
 .gps-fields label { display: grid; gap: 0.25rem; font-size: 0.75rem; color: var(--text-2); }
-.upload-actions { display: flex; align-items: center; gap: 1rem; }
 
-/* ---- empty state and toast */
-.empty { max-width: 40rem; margin: 5rem 0 0 1rem; display: grid; gap: 1.2rem; }
-.empty h1 { font-size: 3rem; letter-spacing: -0.03em; }
-.empty > p { font-size: 1.1875rem; line-height: 1.4; color: var(--text-2); letter-spacing: -0.014em; }
-.how { margin: 0.4rem 0; padding: 0; list-style: none; counter-reset: how; display: grid; }
-.how li { counter-increment: how; display: grid; grid-template-columns: 1.6rem 1fr; padding: 0.7rem 0; border-top: 1px solid var(--hairline-soft); }
-.how li::before { content: counter(how); color: var(--text-3); }
-.how b { font-weight: 600; }
+/* ---- start screen: add photos first, the demo is offered underneath */
+.start { max-width: 46rem; margin: 1rem auto 0; display: grid; gap: 1.1rem; }
+.start h1 { font-size: 2rem; }
+.start .sentence { margin: 0; color: var(--text-2); }
+.start .drop { margin: 4px 4px 0; min-height: 190px; align-content: center; gap: 0.35rem; background: var(--surface); border-radius: var(--r-inner); }
+.drop b { font-size: 1.0625rem; font-weight: 600; color: var(--text); }
+.start-fields { display: grid; gap: 0.8rem; margin-top: 4px; padding: 0.9rem 1rem; overflow: visible; }
+.field { display: grid; gap: 0.3rem; font-size: 0.8125rem; color: var(--text-2); }
+.start-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.6rem 1rem; padding: 0.6rem 1rem 0.85rem; }
+.start-actions .hint { flex: 1 1 16rem; }
+.how { margin: 0; padding: 0 0.25rem; list-style: none; counter-reset: how; }
+.how li { counter-increment: how; display: flex; gap: 0.75rem; padding: 0.6rem 0; font-size: 0.875rem; color: var(--text-2); }
+.how li + li { border-top: 1px solid var(--hairline-soft); }
+.how li::before { content: counter(how); flex: 0 0 1rem; color: var(--text-3); }
+.how b { font-weight: 500; color: var(--text); }
+
+/* ---- toast */
 .toast {
   position: fixed;
   left: 50%;
@@ -684,8 +687,8 @@ input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); out
   .rail { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--hairline-soft); }
   .main { padding: 1.25rem 1rem 3rem; }
   .db { margin-top: 0; }
-  .empty { margin: 2rem 0 0; }
-  .empty h1 { font-size: 2.25rem; }
+  .start { margin-top: 0; }
+  .start h1 { font-size: 1.75rem; }
 }
 @media (max-width: 720px) {
   .tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
