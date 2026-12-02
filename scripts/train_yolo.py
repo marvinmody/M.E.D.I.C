@@ -8,6 +8,11 @@ so nothing is downloaded. Pass --base with a checkpoint you trust to
 fine-tune instead. The result is copied to models/<name>.pt next to a JSON
 record of how it was made (dataset, seed, epochs, size, checksum) so the
 run can be reproduced and the model identified later (MM-01, TR-02).
+
+If a run is interrupted, continue it from its last checkpoint. The epoch
+count, learning rate schedule and optimizer state carry over:
+
+    python scripts/train_yolo.py --resume data/generated/runs/<name>/weights/last.pt --workers 2
 """
 
 from __future__ import annotations
@@ -37,7 +42,7 @@ def dataset_fingerprint(data_yaml: Path) -> str | None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Train a MEDIC YOLO model.")
-    parser.add_argument("--data", required=True, help="path to data.yaml")
+    parser.add_argument("--data", help="path to data.yaml (not needed with --resume)")
     parser.add_argument("--base", default="yolov8n.yaml", help="architecture yaml or trusted .pt")
     parser.add_argument("--epochs", type=int, default=50)
     parser.add_argument("--imgsz", type=int, default=640)
@@ -47,6 +52,7 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=None, help="data loader processes")
     parser.add_argument("--patience", type=int, default=15, help="stop after this many epochs without improvement")
     parser.add_argument("--name", default=datetime.now().strftime("medic-%Y%m%d-%H%M"))
+    parser.add_argument("--resume", help="last.pt of an interrupted run to continue")
     args = parser.parse_args()
 
     try:
@@ -57,33 +63,44 @@ def main() -> None:
 
     import torch
 
+    if not args.data and not args.resume:
+        parser.error("--data is required unless you --resume a run")
+
     device = args.device or ("0" if torch.cuda.is_available() else "cpu")
     workers = args.workers if args.workers is not None else (0 if device == "cpu" else 4)
     print(f"training on {'GPU ' + torch.cuda.get_device_name(0) if device != 'cpu' else 'CPU'}")
 
-    data_yaml = Path(args.data).resolve()
-    model = YOLO(args.base)
-    model.train(data=str(data_yaml), epochs=args.epochs, imgsz=args.imgsz, batch=args.batch,
-                seed=args.seed, deterministic=True, device=device, workers=workers,
-                patience=args.patience, project=str(ROOT / "data" / "generated" / "runs"),
-                name=args.name, exist_ok=True, plots=False, verbose=False)
+    if args.resume:
+        # only settings that don't change the result can be overridden on resume
+        model = YOLO(args.resume)
+        model.train(resume=True, device=device, workers=workers)
+    else:
+        model = YOLO(args.base)
+        model.train(data=str(Path(args.data).resolve()), epochs=args.epochs, imgsz=args.imgsz,
+                    batch=args.batch, seed=args.seed, deterministic=True, device=device,
+                    workers=workers, patience=args.patience,
+                    project=str(ROOT / "data" / "generated" / "runs"),
+                    name=args.name, exist_ok=True, plots=False, verbose=False)
 
-    best = Path(model.trainer.save_dir) / "weights" / "best.pt"
+    run = model.trainer.args
+    save_dir = Path(model.trainer.save_dir)
+    name = save_dir.name
+    data_yaml = Path(run.data).resolve()
     MODELS_DIR.mkdir(exist_ok=True)
-    target = MODELS_DIR / f"{args.name}.pt"
-    shutil.copy2(best, target)
+    target = MODELS_DIR / f"{name}.pt"
+    shutil.copy2(save_dir / "weights" / "best.pt", target)
 
     record = {
-        "name": args.name,
+        "name": name,
         "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "weights_sha256": file_sha256(target),
-        "base": args.base,
+        "base": args.base if not args.resume else f"resumed from {args.resume}",
         "data": str(data_yaml),
         "dataset_manifest_sha256": dataset_fingerprint(data_yaml),
-        "epochs": args.epochs,
-        "imgsz": args.imgsz,
-        "batch": args.batch,
-        "seed": args.seed,
+        "epochs": run.epochs,
+        "imgsz": run.imgsz,
+        "batch": run.batch,
+        "seed": run.seed,
         "device": torch.cuda.get_device_name(0) if device != "cpu" else "cpu",
         "classes": list(model.names.values()),
         "final_validation": {k: round(float(v), 4) for k, v in (model.trainer.metrics or {}).items()},
