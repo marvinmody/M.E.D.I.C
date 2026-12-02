@@ -7,7 +7,6 @@
 
 const SEVERITY = {
   order: ["high", "moderate", "low", "uncertain"],
-  colors: { high: "#ff3b30", moderate: "#ff9500", low: "#34c759", uncertain: "#8e8e93" },
   names: { high: "High", moderate: "Moderate", low: "Low", uncertain: "Uncertain" },
   meaning: {
     high: "repair soon",
@@ -25,14 +24,16 @@ const SEVERITY = {
     uncertain: '<circle cx="10" cy="10" r="8" stroke-dasharray="3.3 2.3"/>',
   },
 
-  // an inline SVG mark; outline is the stroke for solid shapes (white on the map)
+  // an inline SVG mark; outline is the stroke for solid shapes (white on the map).
+  // The colors are the --high, --moderate, --low and --uncertain tokens in
+  // dashboard.css, so they follow the theme.
   glyph(level, { size = 14, outline = "none", width = 1.6, cls = "glyph" } = {}) {
     const lvl = this.shapes[level] ? level : "uncertain";
     const unsure = lvl === "uncertain";
-    const fill = unsure ? "#f2f2f7" : this.colors[lvl];
-    const stroke = unsure ? this.colors.uncertain : outline;
+    const fill = unsure ? "var(--uncertain-fill)" : `var(--${lvl})`;
+    const stroke = unsure ? "var(--uncertain)" : outline;
     return `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 20 20" aria-hidden="true" ` +
-           `fill="${fill}" stroke="${stroke}" stroke-width="${unsure ? 2.2 : width}">${this.shapes[lvl]}</svg>`;
+           `style="fill:${fill};stroke:${stroke}" stroke-width="${unsure ? 2.2 : width}">${this.shapes[lvl]}</svg>`;
   },
 
   // shape plus the word, for lists and tables
