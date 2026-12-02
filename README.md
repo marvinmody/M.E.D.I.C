@@ -87,6 +87,14 @@ two has its location flagged.
 The map tiles and the Overpass font load from the internet. Without a
 connection the map area shows a message and everything else still works.
 
+Click any frame and then **See how it was processed** to open the frame
+walkthrough. It re-runs that frame and shows each step with the picture the
+software actually worked from: the quality check, the road surface mask, the
+pothole and crack maps, which detections were kept and why, the measurement,
+where it lands on the map and the database record it became. The arrow keys
+move between steps, which makes it easy to talk through during a demo.
+`docs/demo-script.md` has a suggested order for a five minute demo.
+
 The same flight can be run from a second terminal, which is closer to how
 the Pi will talk to the server:
 
@@ -206,6 +214,7 @@ backend/
   api.py            inspections, hazards, images, reports
   ingest.py         stores an uploaded frame and its hazards
   missions.py       demo mission started from the dashboard
+  walkthrough.py    step by step view of how one frame was processed
   sync.py           sending and receiving records between servers
   database.py       SQLite schema and upgrades
   logs.py           request and error logging
@@ -213,6 +222,7 @@ backend/
   static/           dashboard CSS and JS
 medic/
   pipeline.py       runs one frame through every step
+  explain.py        re-runs a frame and renders what each step saw
   quality.py        input validation and image quality checks
   preprocess.py     letterbox resize for the model and the reverse mapping
   detectors/        OpenCV baseline, YOLO wrapper, model loading
@@ -244,6 +254,7 @@ models/             model weights go here (not committed)
 | GET, PATCH | `/hazards/{id}` | One hazard, or review it (confirm, dismiss, regrade) |
 | GET | `/hazards/{id}/crop.jpg` | Close-up of a detected hazard |
 | GET | `/images/{id}`, `/images/{id}/file` | Frame details and the original or annotated image |
+| GET | `/frames/{id}`, `/images/{id}/walkthrough` | Frame walkthrough page and its step data |
 | POST | `/missions/demo`, GET `/missions/{id}` | Start a simulated flight and follow it |
 | POST | `/sync/records` | Receive records (remote side) |
 | POST | `/sync/push`, GET `/sync/status` | Send pending records and check sync state |

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MEDIC: how a frame is processed</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/walkthrough.css') }}">
+</head>
+<body data-image-id="{{ image_id }}">
+<header class="topbar">
+  <div class="brand">
+    <a class="wordmark home" href="/">MEDIC</a>
+    <span class="brand-sub" id="wt-context">How a frame is processed</span>
+  </div>
+  <nav class="topbar-right frame-nav" aria-label="Frames">
+    <a id="prev-frame" class="topbar-btn">Previous frame</a>
+    <span id="frame-pos" class="detector"></span>
+    <a id="next-frame" class="topbar-btn">Next frame</a>
+    <a id="back-link" class="topbar-btn" href="/">Dashboard</a>
+  </nav>
+</header>
+
+<div class="wt-layout">
+  <nav class="wt-steps" aria-label="Steps">
+    <ol id="step-list"></ol>
+    <p class="hint">Arrow keys move between steps. N and P change frame.</p>
+  </nav>
+  <main id="steps" class="wt-main" tabindex="-1">
+    <p class="muted">Loading the frame and re-running each step...</p>
+  </main>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="{{ url_for('static', filename='js/walkthrough.js') }}"></script>
+</body>
+</html>

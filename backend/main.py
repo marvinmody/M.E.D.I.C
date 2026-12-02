@@ -33,6 +33,7 @@ from backend.api import ApiError, api  # noqa: E402
 from backend.logs import setup_logging  # noqa: E402
 from backend.missions import missions  # noqa: E402
 from backend.sync import sync  # noqa: E402
+from backend.walkthrough import walkthrough  # noqa: E402
 from medic.detectors import DetectorManager  # noqa: E402
 from medic.pipeline import InspectionPipeline  # noqa: E402
 
@@ -68,6 +69,7 @@ def create_app(overrides: dict | None = None) -> Flask:
     app.register_blueprint(api)
     app.register_blueprint(missions)
     app.register_blueprint(sync)
+    app.register_blueprint(walkthrough)
 
     @app.get("/")
     def dashboard():

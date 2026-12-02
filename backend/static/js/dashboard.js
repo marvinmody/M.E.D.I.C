@@ -506,7 +506,14 @@ function renderHazardDetail(panel, h) {
     ["low", "moderate", "high"].map((s) => `<option value="${s}">${s}</option>`).join("");
   sel.onchange = () => sel.value && regrade(h, sel.value);
   actions.appendChild(sel);
-  if (h.image_id) actions.appendChild(actionButton("View frame", () => select("frame", h.image_id)));
+  if (h.image_id) {
+    actions.appendChild(actionButton("View frame", () => select("frame", h.image_id)));
+    const how = document.createElement("a");
+    how.className = "btn btn-small btn-ink";
+    how.href = `/frames/${h.image_id}`;
+    how.textContent = "See how it was found";
+    actions.appendChild(how);
+  }
 }
 
 function renderFrameDetail(panel, img) {
@@ -531,6 +538,7 @@ function renderFrameDetail(panel, img) {
       <dt>File</dt><dd>${esc(img.original_name || "")}, SHA-256 ${esc((img.sha256 || "").slice(0, 12))}</dd>
     </dl>
     <div class="actions">
+      <a class="btn btn-small btn-ink" href="/frames/${img.id}">See how it was processed</a>
       <a class="btn btn-small" href="/images/${img.id}/file?variant=original" target="_blank" rel="noopener">Original</a>
     </div>`;
   panel.querySelector(".frame-img").onclick = () =>

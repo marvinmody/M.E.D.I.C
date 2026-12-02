@@ -39,17 +39,28 @@ class BaselineDetector(Detector):
 
     def detect(self, image: np.ndarray) -> list[Detection]:
         h, w = image.shape[:2]
+        return apply_confidence_policy(self.analyze(image)["raw"], w, h)
+
+    def analyze(self, image: np.ndarray) -> dict:
+        """Run every step and keep the intermediate maps.
+
+        detect() only needs "raw" (detections before the confidence policy).
+        The other entries are used by the frame walkthrough page to show
+        what each step saw. Maps are at work resolution ("scale").
+        """
+        h, w = image.shape[:2]
         scale = min(1.0, self.work_width / w)
         small = image if scale == 1.0 else cv2.resize(
             image, (round(w * scale), round(h * scale)), interpolation=cv2.INTER_AREA)
         gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
 
+        steps = {"scale": scale}
         pavement, paint = self._surface_masks(small)
-        potholes, pothole_mask = self._find_potholes(gray, pavement)
-        cracks = self._find_cracks(gray, pavement, paint, pothole_mask)
-
-        found = [d.scaled(1 / scale) for d in potholes + cracks]
-        return apply_confidence_policy(found, w, h)
+        potholes, pothole_mask = self._find_potholes(gray, pavement, steps)
+        cracks = self._find_cracks(gray, pavement, paint, pothole_mask, steps)
+        steps.update(pavement=pavement, paint=paint, pothole_mask=pothole_mask,
+                     raw=[d.scaled(1 / scale) for d in potholes + cracks])
+        return steps
 
     # -- masks -------------------------------------------------------------
 
@@ -91,13 +102,15 @@ class BaselineDetector(Detector):
         med = cv2.medianBlur(small, max(3, k))
         return cv2.resize(med, (w, h), interpolation=cv2.INTER_LINEAR)
 
-    def _find_potholes(self, gray: np.ndarray, pavement: np.ndarray):
+    def _find_potholes(self, gray: np.ndarray, pavement: np.ndarray, steps: dict):
         h, w = gray.shape
         blur = cv2.GaussianBlur(gray, (0, 0), 2)
         diff = self._background(blur, pavement).astype(np.int16) - blur.astype(np.int16)
         cand = ((diff > self.pothole_contrast) & pavement).astype(np.uint8)
         cand = cv2.morphologyEx(cand, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
         cand = cv2.morphologyEx(cand, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
+        steps["darkness"] = diff
+        steps["pothole_candidates"] = cand
 
         gx = cv2.Sobel(blur, cv2.CV_32F, 1, 0, ksize=3) / 8
         gy = cv2.Sobel(blur, cv2.CV_32F, 0, 1, ksize=3) / 8
@@ -144,7 +157,7 @@ class BaselineDetector(Detector):
 
     # -- cracks ------------------------------------------------------------
 
-    def _find_cracks(self, gray, pavement, paint, pothole_mask):
+    def _find_cracks(self, gray, pavement, paint, pothole_mask, steps: dict):
         h, w = gray.shape
         smooth = cv2.GaussianBlur(gray, (0, 0), 0.8)
         blackhat = cv2.morphologyEx(smooth, cv2.MORPH_BLACKHAT,
@@ -188,6 +201,8 @@ class BaselineDetector(Detector):
             if self._line_residual(xs, ys) < 1.5:
                 drop.append(i)
         cand[np.isin(labels, drop)] = 0
+        steps["blackhat"] = blackhat
+        steps["crack_candidates"] = cand
 
         # group fragments that belong to the same crack
         groups = cv2.dilate(cand, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (21, 21)))
