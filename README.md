@@ -265,6 +265,15 @@ IoU 0.5:
 | YOLOv8n after 40 epochs, reported detections | 80.5% | 49.5% | 62.2% | 45.9% | 5.5% |
 | YOLOv8n after 40 epochs, including flagged for review | 68.5% | 64.2% | 71.6% | 62.1% | 14.0% |
 
+Correction, 2 December: the pothole numbers in this table are not valid, and
+the precision and recall columns include them. The dataset export both models
+were trained on calls its fourth class "pothole", but the boxes in it are
+worn lane lines, manhole covers and repair patches, and the real potholes are
+left out. We found this when a clear pothole photo came back with nothing.
+`prepare_rdd2022.py` now takes the labels from the official RDD2022 files and
+the model is being retrained on them. This table will be replaced when that
+run is done. The crack recall column is not affected.
+
 The 40 epoch model, `rdd2022-yolov8n-v2`, is the one the server uses. Its
 mAP@0.5 is 69.5% and its mAP@0.5:0.95 is 38.3%, up from 64.1% and 33.5% after
 12 epochs. Reported means a confidence of 0.42 or more (0.41 for the 12
