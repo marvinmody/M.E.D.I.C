@@ -436,7 +436,7 @@ function renderInspectionFlow() {
     add = { at: "done", sub: `${plural(have + u.total - u.done, "photo")} added` };
     analyze = { at: "now", share: Math.max(0.03, u.done / u.total),
                 sub: `Analyzing photo ${Math.min(u.done + 1, u.total)} of ${u.total}` };
-    review = { at: "next", sub: n ? `${plural(n, "hazard")} found so far` : "The repair list fills in as photos finish" };
+    review = { at: "next", sub: "The repair list fills in as photos finish" };
   } else if (!have) {
     add = { at: "now", sub: "No photos yet. Use Add photos, or drop them anywhere on this page." };
     analyze = { at: "next", sub: "Each photo is searched for potholes and cracks" };
