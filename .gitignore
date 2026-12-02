@@ -19,3 +19,4 @@ models/*
 !models/README.md
 data/old-runs/
 data/collected/
+data/spool/

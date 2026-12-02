@@ -12,6 +12,7 @@ Environment variables:
     MEDIC_API_KEY     if set, write requests need an X-API-Key header
     MEDIC_REMOTE_URL  remote MEDIC backend that /sync/push sends records to
     MEDIC_REMOTE_API_KEY  API key for that remote
+    MEDIC_SYNC_INTERVAL  seconds between background pushes to the remote (default 10, 0 = off)
     MEDIC_DEBUG       set to 1 for Flask debug mode (never on a shared network)
 """
 
@@ -34,7 +35,7 @@ from backend import database  # noqa: E402
 from backend.api import ApiError, api  # noqa: E402
 from backend.logs import setup_logging  # noqa: E402
 from backend.missions import missions  # noqa: E402
-from backend.sync import sync  # noqa: E402
+from backend.sync import start_auto_sync, sync  # noqa: E402
 from backend.walkthrough import walkthrough  # noqa: E402
 from medic.detectors import DetectorManager  # noqa: E402
 from medic.pipeline import InspectionPipeline  # noqa: E402
@@ -55,6 +56,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         API_KEY=os.environ.get("MEDIC_API_KEY") or None,
         REMOTE_URL=os.environ.get("MEDIC_REMOTE_URL") or None,
         REMOTE_API_KEY=os.environ.get("MEDIC_REMOTE_API_KEY") or None,
+        SYNC_INTERVAL_S=float(os.environ.get("MEDIC_SYNC_INTERVAL", "10")),
         MAX_CONTENT_LENGTH=25 * 1024 * 1024,
         JSON_SORT_KEYS=False,
     )
@@ -86,6 +88,8 @@ def create_app(overrides: dict | None = None) -> Flask:
         return render_template("index.html")
 
     register_error_handlers(app)
+    if not app.config.get("TESTING"):
+        start_auto_sync(app)
     log.info("MEDIC backend ready (db=%s, detector=%s)", Path(app.config["DATABASE"]).name,
              pipeline.detector_info()["name"])
     return app

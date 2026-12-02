@@ -23,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -506,16 +507,58 @@ def verify_remote(db_path, upload_dir, remote_url: str, api_key: str | None = No
     return out
 
 
+_push_lock = threading.Lock()
+
+
 def push_all(config: dict, remote_url: str) -> dict:
     """Records first, then photos. Photos are skipped while records fail,
-    since that means the remote side is not reachable anyway."""
+    since that means the remote side is not reachable anyway. One push at a
+    time: a second caller waits for the first to finish."""
     key = config.get("REMOTE_API_KEY")
-    summary = push_pending(config["DATABASE"], remote_url, key,
-                           transport=config.get("SYNC_TRANSPORT") or http_transport)
-    if summary["error"] is None:
-        summary["images"] = push_images(config["DATABASE"], config["UPLOAD_DIR"], remote_url, key,
-                                        transport=config.get("SYNC_IMAGE_TRANSPORT") or http_image_transport)
+    with _push_lock:
+        summary = push_pending(config["DATABASE"], remote_url, key,
+                               transport=config.get("SYNC_TRANSPORT") or http_transport)
+        if summary["error"] is None:
+            summary["images"] = push_images(
+                config["DATABASE"], config["UPLOAD_DIR"], remote_url, key,
+                transport=config.get("SYNC_IMAGE_TRANSPORT") or http_image_transport)
     return summary
+
+
+def _anything_pending(db_path) -> bool:
+    with connect(db_path) as conn:
+        return bool(conn.execute(
+            "SELECT EXISTS(SELECT 1 FROM hazards WHERE sync_status = 'pending') "
+            "OR EXISTS(SELECT 1 FROM images WHERE sync_status = 'pending')").fetchone()[0])
+
+
+def start_auto_sync(app) -> threading.Thread | None:
+    """Push in the background whenever something is pending.
+
+    SYS-NFR-4 gives a record 30 s from classification to confirmed remote
+    storage, so waiting for someone to press a button is not enough. With
+    MEDIC_REMOTE_URL set, this checks every MEDIC_SYNC_INTERVAL seconds
+    (10 by default, 0 turns it off). When the remote side cannot be reached
+    the records simply stay pending and the next round tries again.
+    """
+    interval = float(app.config.get("SYNC_INTERVAL_S") or 0)
+    remote = app.config.get("REMOTE_URL")
+    if not remote or interval <= 0:
+        return None
+    stop = app.extensions.setdefault("medic_sync_stop", threading.Event())
+
+    def worker():
+        while not stop.wait(interval):
+            try:
+                if _anything_pending(app.config["DATABASE"]):
+                    app.extensions["medic_last_sync"] = push_all(app.config, remote)
+            except Exception:  # never let the worker die, the next round may work
+                log.exception("background sync failed")
+
+    thread = threading.Thread(target=worker, name="auto-sync", daemon=True)
+    thread.start()
+    log.info("background sync to %s every %.0f s", remote, interval)
+    return thread
 
 
 def _remote(data: dict) -> str:
