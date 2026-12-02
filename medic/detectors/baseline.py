@@ -59,6 +59,8 @@ class BaselineDetector(Detector):
         white = (s < 50) & (v > 190)
         yellow = (s > 80) & (v > 110) & (hsv[..., 0] > 12) & (hsv[..., 0] < 40)
         paint = (white | yellow).astype(np.uint8)
+        # bright specks in concrete are not paint
+        paint = cv2.morphologyEx(paint, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3)))
         # close first so the thin gap inside a double line counts as paint
         paint = cv2.morphologyEx(paint, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11)))
         paint = cv2.dilate(paint, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
@@ -164,7 +166,10 @@ class BaselineDetector(Detector):
                 cv2.line(straight, (int(x1), int(y1)), (int(x2), int(y2)), 1, 5)
             cand[straight.astype(bool)] = 0
 
-        # drop specks and short straight pieces
+        # Drop specks, small bits that hug lane paint (left over from the
+        # paint edges) and short straight pieces. Real cracks crossing paint
+        # are bigger than these and survive.
+        near_paint = cv2.dilate(paint.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15)))
         n, labels, stats, _ = cv2.connectedComponentsWithStats(cand, connectivity=8)
         drop = []
         for i in range(1, n):
@@ -172,6 +177,11 @@ class BaselineDetector(Detector):
             if area < 12:
                 drop.append(i)
                 continue
+            if area < 150:
+                piece = labels[y:y + bh, x:x + bw] == i
+                if near_paint[y:y + bh, x:x + bw][piece].mean() > 0.6:
+                    drop.append(i)
+                    continue
             if max(bw, bh) < min_len:
                 continue
             ys, xs = np.nonzero(labels[y:y + bh, x:x + bw] == i)
