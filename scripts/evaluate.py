@@ -61,6 +61,10 @@ def pct(v) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate a MEDIC detector on a labeled dataset.")
     parser.add_argument("--data", default="data/generated/eval")
+    parser.add_argument("--annotations", default="annotations.json",
+                        help="labels file inside --data (test_annotations.json for RDD2022)")
+    parser.add_argument("--limit", type=int, default=0, help="evaluate an evenly spaced subset")
+    parser.add_argument("--condition", help="only images with this condition, e.g. drone")
     parser.add_argument("--detector", default=None, help="'baseline' or a model path")
     parser.add_argument("--iou", type=float, default=0.5)
     parser.add_argument("--include-review", action="store_true",
@@ -70,10 +74,15 @@ def main() -> None:
     args = parser.parse_args()
 
     data = Path(args.data)
-    ann_file = data / "annotations.json"
+    ann_file = data / args.annotations
     if not ann_file.is_file():
         sys.exit(f"{ann_file} not found, run scripts/generate_samples.py first")
     dataset = json.loads(ann_file.read_text())
+    if args.condition:
+        dataset["images"] = [i for i in dataset["images"] if args.condition in i["conditions"]]
+    if args.limit and len(dataset["images"]) > args.limit:
+        step = len(dataset["images"]) / args.limit
+        dataset["images"] = [dataset["images"][int(k * step)] for k in range(args.limit)]
     detector = load_detector(args.detector)
 
     evaluation = Evaluation(iou_threshold=args.iou)
@@ -179,10 +188,14 @@ def main() -> None:
         ok = value is not None and (value >= target if op == ">=" else value <= target)
         print(f"  {key:36s} {pct(value)} {op} {target * 100:.0f}%  "
               f"{'meets target' if ok else 'below target'} ({basis})")
+    if summary["recall"] is not None and summary["recall"] < 0.5:
+        print("  NOTE: classification accuracy only covers detections that matched a real defect. "
+              f"With recall at {summary['recall'] * 100:.0f}% it says very little on its own.")
 
     # ---- save
     stamp = datetime.now().strftime("%Y%m%d")
-    out_file = out_dir / f"MEDIC_MM-02_{stamp}_Trial{args.trial:02d}_Evaluation.json"
+    tag = f"_{args.condition}" if args.condition else ""
+    out_file = out_dir / f"MEDIC_MM-02_{stamp}_Trial{args.trial:02d}_{detector.info()['name']}{tag}_Evaluation.json"
     manifest = data / "manifest.csv"
     out_file.write_text(json.dumps({
         "created": datetime.now().isoformat(timespec="seconds"),
@@ -190,7 +203,8 @@ def main() -> None:
         "detector": detector.info(),
         "thresholds": {"accept": config.CONFIDENCE_ACCEPT, "review": config.CONFIDENCE_REVIEW,
                        "iou": args.iou, "include_review": args.include_review},
-        "dataset": {"path": str(data), "source": source,
+        "dataset": {"path": str(data), "source": source, "images": len(dataset["images"]),
+                    "condition": args.condition,
                     "manifest_sha256": hashlib.sha256(manifest.read_bytes()).hexdigest()
                     if manifest.is_file() else None},
         "summary": summary,

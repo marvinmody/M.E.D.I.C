@@ -12,6 +12,7 @@ venv/
 logs/
 backend/uploads/
 data/generated/
+data/rdd2022/
 
 # model weights are large, download them instead of committing
 models/*

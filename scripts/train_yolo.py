@@ -43,7 +43,9 @@ def main() -> None:
     parser.add_argument("--imgsz", type=int, default=640)
     parser.add_argument("--batch", type=int, default=8)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--device", default="cpu")
+    parser.add_argument("--device", default=None, help="0 for the first GPU, or cpu (default: GPU if there is one)")
+    parser.add_argument("--workers", type=int, default=None, help="data loader processes")
+    parser.add_argument("--patience", type=int, default=15, help="stop after this many epochs without improvement")
     parser.add_argument("--name", default=datetime.now().strftime("medic-%Y%m%d-%H%M"))
     args = parser.parse_args()
 
@@ -53,12 +55,18 @@ def main() -> None:
     except ImportError:
         sys.exit("ultralytics is not installed: pip install -r requirements-yolo.txt")
 
+    import torch
+
+    device = args.device or ("0" if torch.cuda.is_available() else "cpu")
+    workers = args.workers if args.workers is not None else (0 if device == "cpu" else 4)
+    print(f"training on {'GPU ' + torch.cuda.get_device_name(0) if device != 'cpu' else 'CPU'}")
+
     data_yaml = Path(args.data).resolve()
     model = YOLO(args.base)
     model.train(data=str(data_yaml), epochs=args.epochs, imgsz=args.imgsz, batch=args.batch,
-                seed=args.seed, deterministic=True, device=args.device, workers=0,
-                project=str(ROOT / "data" / "generated" / "runs"), name=args.name,
-                exist_ok=True, plots=False, verbose=False)
+                seed=args.seed, deterministic=True, device=device, workers=workers,
+                patience=args.patience, project=str(ROOT / "data" / "generated" / "runs"),
+                name=args.name, exist_ok=True, plots=False, verbose=False)
 
     best = Path(model.trainer.save_dir) / "weights" / "best.pt"
     MODELS_DIR.mkdir(exist_ok=True)
@@ -76,7 +84,11 @@ def main() -> None:
         "imgsz": args.imgsz,
         "batch": args.batch,
         "seed": args.seed,
+        "device": torch.cuda.get_device_name(0) if device != "cpu" else "cpu",
+        "classes": list(model.names.values()),
+        "final_validation": {k: round(float(v), 4) for k, v in (model.trainer.metrics or {}).items()},
         "ultralytics": ultralytics.__version__,
+        "torch": torch.__version__,
         "python": platform.python_version(),
     }
     target.with_suffix(".json").write_text(json.dumps(record, indent=2))
