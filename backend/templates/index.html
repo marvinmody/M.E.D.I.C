@@ -102,6 +102,7 @@
     </section>
 
     <section id="inspection" hidden>
+      <div id="insp-top">
       <header class="insp-head">
         <div class="insp-title">
           <h1 id="insp-title"></h1>
@@ -111,9 +112,10 @@
         <input id="more-files" type="file" accept="image/*" multiple hidden>
       </header>
       <p id="insp-sentence" class="sentence"></p>
+      </div>
 
       <!-- what happened to the photos: one tab per step, and how that step's count built up -->
-      <section class="panel" aria-labelledby="steps-title">
+      <section id="steps-panel" class="panel" aria-labelledby="steps-title">
         <h2 id="steps-title" class="sr-only">What happened to the photos, step by step</h2>
         <div id="stops" class="tabs" role="tablist" aria-labelledby="steps-title"></div>
         <div class="progress" aria-hidden="true"><div id="progress-fill" class="progress-fill"></div></div>
@@ -135,8 +137,8 @@
       </section>
 
       <!-- where it is, and the hazard or photo that is selected -->
-      <div class="pair pair-map">
-        <section class="panel" aria-labelledby="map-title">
+      <div id="where" class="pair pair-map">
+        <section id="map-panel" class="panel" aria-labelledby="map-title">
           <header class="panel-head">
             <div><h2 id="map-title">Map</h2><p>The drone's path and where each hazard is</p></div>
           </header>
@@ -146,6 +148,22 @@
           </div>
           <ul id="map-key" class="panel-foot map-key" aria-label="Map key"></ul>
         </section>
+        <!-- photos without GPS can't go on a map, so the photo itself takes this spot -->
+        <section id="view-panel" class="panel" aria-labelledby="view-title" hidden>
+          <header class="panel-head">
+            <div><h2 id="view-title"></h2><p id="view-sub"></p></div>
+            <div class="view-nav">
+              <button id="view-prev" class="btn btn-small" type="button">Previous</button>
+              <button id="view-next" class="btn btn-small" type="button">Next</button>
+            </div>
+          </header>
+          <div id="viewer" class="panel-body viewer"></div>
+          <ul class="panel-foot map-key" aria-label="What the outlines mean">
+            <li><span class="box pothole"></span>Pothole</li>
+            <li><span class="box crack"></span>Crack</li>
+            <li><span class="box review"></span>Kept for a person to check</li>
+          </ul>
+        </section>
         <section class="panel" aria-live="polite">
           <header id="detail-head" class="panel-head"></header>
           <div id="detail" class="panel-body detail"></div>
@@ -153,7 +171,7 @@
       </div>
 
       <!-- what to do about it, and where the results go -->
-      <div class="pair">
+      <div id="lists" class="pair">
         <section class="panel" aria-labelledby="repair-title">
           <header class="panel-head">
             <div><h2 id="repair-title">Repair list</h2><p id="hazard-count"></p></div>
@@ -170,11 +188,11 @@
         </section>
       </div>
 
-      <section class="panel" aria-labelledby="photos-title">
+      <section id="photos-panel" class="panel" aria-labelledby="photos-title">
         <header class="panel-head">
           <div>
-            <h2 id="photos-title">Photos from the drone <span id="frame-count" class="count"></span></h2>
-            <p>Select a photo to see what the camera saw</p>
+            <h2 id="photos-title"><span id="photos-name">Photos from the drone</span> <span id="frame-count" class="count"></span></h2>
+            <p id="photos-sub">Select a photo to see what the camera saw</p>
           </div>
         </header>
         <div class="panel-body"><div id="filmstrip" class="filmstrip"></div></div>

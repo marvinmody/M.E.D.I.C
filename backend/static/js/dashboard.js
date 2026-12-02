@@ -26,6 +26,7 @@ const state = {
   fitted: null,          // "<inspection id>:<points>" the map was last fitted to
   remote: null,          // URL of the remote database, if one is set up
   sync: null,            // last answer from /sync/status
+  mapped: true,          // false when the open inspection has no positions, so the photo is shown instead of a map
   step: "hazards",       // which step tab is open
   series: null,          // running totals per photo for every step
   cursor: null,          // photo index under the chart's pointer
@@ -297,9 +298,20 @@ function renderInspection() {
   if (insp.notes) meta.push(insp.notes);
   $("insp-meta").textContent = meta.join(". ").replace(/\.\./g, ".");
 
+  state.mapped = insp.kind === "demo" || hasPositions();
   const parts = SEVERITY.order.filter((k) => s.by_severity[k]).map((k) => `${s.by_severity[k]} ${k}`);
+  const uploading = state.upload && state.upload.inspection_id === insp.id ? state.upload : null;
   let sentence;
-  if (s.hazards) {
+  if (uploading && uploading.done < uploading.total) {
+    sentence = `Analyzing photo ${uploading.done + 1} of ${uploading.total}. Each one opens below as soon as it is done.`;
+  } else if (s.hazards && !state.mapped && (s.by_severity.uncertain || 0) === s.hazards) {
+    // real photos with no GPS or height: say what was found, and why nothing is graded
+    const inPhotos = state.images.filter((i) => i.defect_count > 0).length;
+    const unsure = state.hazards.filter((h) => h.detection_status === "review").length;
+    sentence = `${plural(s.hazards, "hazard")} found in ${plural(inPhotos, "photo")}.` +
+      (unsure ? ` The detector was unsure about ${unsure} of them, so check ${unsure === 1 ? "that one" : "those"} first.` : "") +
+      " No flying height came with these photos, so sizes are unknown and nothing is graded.";
+  } else if (s.hazards) {
     sentence = `${plural(s.hazards, "hazard")} found` +
       (s.route_length_m ? ` along about ${Math.round(s.route_length_m)} m of road` : "") + `: ${parts.join(", ")}.`;
     if (s.needs_review) sentence += ` ${s.needs_review} need${s.needs_review === 1 ? "s" : ""} a second look from a person.`;
@@ -315,6 +327,7 @@ function renderInspection() {
   $("add-btn").disabled = Boolean(state.upload);
 
   renderSteps();
+  renderViewer();
   renderMap();
   renderFrames();
   renderHazards();
@@ -638,9 +651,70 @@ function renderMap() {
   }
 }
 
+// the photo viewer -------------------------------------------------------
+// Photos that came without GPS can't be placed on a map. For those the map's
+// spot shows the photo itself, large, with what the detector found outlined.
+
+function hasPositions() {
+  return state.images.some((i) => i.latitude != null && i.longitude != null) ||
+         state.hazards.some((h) => h.latitude != null && h.longitude != null);
+}
+
+// the photo to show: the selected one, the selected hazard's, or the first with something in it
+function viewerImage() {
+  const item = selectedItem();
+  if (item && state.selected.type === "frame") return item;
+  if (item && state.selected.type === "hazard") return state.images.find((i) => i.id === item.image_id) || null;
+  return state.images.find((i) => i.defect_count > 0) || state.images[0] || null;
+}
+
+function renderViewer() {
+  const mapped = state.mapped;
+  $("map-panel").hidden = !mapped;
+  $("view-panel").hidden = mapped;
+  // A flight reads top down as steps, map, lists, photos. Photos on their own
+  // read better with the photo first: what was found is right there in it.
+  const root = $("inspection");
+  const wanted = mapped ? ["steps-panel", "where", "lists", "photos-panel"] : ["where", "photos-panel", "steps-panel", "lists"];
+  const now = [...root.children].map((el) => el.id).filter((id) => wanted.includes(id));
+  if (now.join() !== wanted.join()) wanted.forEach((id) => root.appendChild($(id)));
+  if (mapped) return;
+  const img = viewerImage();
+  const at = img ? state.images.indexOf(img) : -1;
+  const box = $("viewer");
+  $("view-prev").disabled = at <= 0;
+  $("view-next").disabled = at < 0 || at >= state.images.length - 1;
+  if (!img) {
+    $("view-title").textContent = "Photos";
+    $("view-sub").textContent = "Each photo opens here as it is analyzed";
+    box.innerHTML = '<p class="none">No photos yet.</p>';
+    return;
+  }
+  $("view-title").textContent = `Photo ${at + 1} of ${state.images.length}`;
+  $("view-sub").textContent = img.skipped_reason
+    ? `Set aside because it is ${img.skipped_reason}, so it was not checked`
+    : img.defect_count ? `${plural(img.defect_count, "defect")} outlined` : "Nothing found in this one";
+  let el = box.querySelector("img");
+  if (!el) {
+    box.innerHTML = '<img alt="" title="Open full size">';
+    el = box.querySelector("img");
+    el.onclick = () => window.open(el.src, "_blank", "noopener");
+  }
+  const src = `/images/${img.id}/file?variant=annotated`;
+  if (el.getAttribute("src") !== src) el.src = src;
+  el.alt = `Photo ${at + 1} with what the detector found outlined`;
+}
+
+function stepViewer(by) {
+  const img = viewerImage();
+  const next = img ? state.images[state.images.indexOf(img) + by] : null;
+  if (next) select("frame", next.id);
+}
+
 // photos ---------------------------------------------------------------
 
 function positionNote(img) {
+  if (!state.mapped) return "";
   if (img.location_quality === "unavailable" || img.latitude == null) return "no GPS";
   if (img.location_quality === "stale") return "stale GPS";
   if (img.location_quality === "approximate") return "rough GPS";
@@ -650,6 +724,9 @@ function positionNote(img) {
 function renderFrames() {
   const strip = $("filmstrip");
   $("frame-count").textContent = state.images.length ? `(${state.images.length})` : "";
+  const flown = state.inspection.kind === "demo";
+  $("photos-name").textContent = flown ? "Photos from the drone" : "Photos";
+  $("photos-sub").textContent = state.mapped ? "Select a photo to see what the camera saw" : "Select one to open it above";
   if (!state.images.length) {
     strip.innerHTML = '<p class="none">No photos yet.</p>';
     return;
@@ -685,10 +762,14 @@ function renderFrames() {
 
 // the one thing worth saying about a hazard next to its name, if anything
 function hazardSub(h) {
-  if (h.review_status === "needs_review") return { text: "needs a second look", flag: true };
-  if (h.latitude == null) return { text: "no GPS", flag: true };
-  const q = h.location_quality || "good";
-  if (q !== "good") return { text: (POSITION_LABELS[q] || q).toLowerCase(), flag: true };
+  if (h.detection_status === "review") return { text: "detector was unsure", flag: true };
+  // a missing position is only worth flagging when the rest of the inspection has them
+  if (state.mapped) {
+    if (h.review_status === "needs_review") return { text: "needs a second look", flag: true };
+    if (h.latitude == null) return { text: "no GPS", flag: true };
+    const q = h.location_quality || "good";
+    if (q !== "good") return { text: (POSITION_LABELS[q] || q).toLowerCase(), flag: true };
+  }
   return h.observations > 1 ? { text: `seen in ${h.observations} photos`, flag: false } : null;
 }
 
@@ -696,9 +777,11 @@ function renderHazards() {
   const list = $("hazard-rows");
   const n = state.hazards.length;
   const confirmed = state.hazards.filter((h) => h.review_status === "confirmed").length;
-  $("hazard-count").textContent = n
-    ? `${plural(n, "hazard")}, worst first. ${confirmed} confirmed so far`
-    : "Hazards appear here, worst first, as photos are analyzed";
+  // with no sizes at all (photos without a flying height) the bar and the number show confidence instead
+  const measured = state.hazards.some((h) => h.length_m != null);
+  $("hazard-count").textContent = !n ? "Hazards appear here, worst first, as photos are analyzed"
+    : measured ? `${plural(n, "hazard")}, worst first. ${confirmed} confirmed so far`
+    : `${plural(n, "hazard")}. The bar is how sure the detector is. ${confirmed} confirmed so far`;
   list.innerHTML = "";
   if (!n) {
     list.innerHTML = '<li class="none">Nothing to repair yet.</li>';
@@ -710,7 +793,9 @@ function renderHazards() {
   state.hazards.forEach((h, i) => {
     const current = Boolean(state.selected && state.selected.type === "hazard" && state.selected.id === h.id);
     const sub = hazardSub(h);
-    const share = longest && h.length_m ? Math.max(4, Math.round((100 * h.length_m) / longest)) : 0;
+    const share = !measured ? Math.round(100 * (h.confidence || 0))
+      : longest && h.length_m ? Math.max(4, Math.round((100 * h.length_m) / longest)) : 0;
+    const value = measured ? fmtSize(h.length_m) : fmtConfidence(h.confidence);
     const level = SEVERITY.names[h.severity] || SEVERITY.names.uncertain;
     const li = document.createElement("li");
     li.className = "row hazard-row";
@@ -721,7 +806,7 @@ function renderHazards() {
         <span class="meter"><span class="bar" style="width:${share}%"></span>
           <span class="row-title">${SEVERITY.glyph(h.severity)}<span class="sr-only">${esc(level)} severity,</span>
             <span class="t">${esc(hazardName(h))}</span>${sub ? `<span class="row-sub${sub.flag ? " flag" : ""}">${esc(sub.text)}</span>` : ""}</span></span>
-        <span class="row-value${h.length_m == null ? " unknown" : ""}">${esc(fmtSize(h.length_m))}</span>
+        <span class="row-value${measured && h.length_m == null ? " unknown" : ""}">${esc(value)}</span>
       </button>
       <span class="row-action"></span>`;
     li.querySelector(".hazard-pick").onclick = () => select("hazard", h.id, { pan: true });
@@ -840,6 +925,7 @@ async function refresh() {
 
 function select(type, id, { pan = false } = {}) {
   state.selected = { type, id };
+  renderViewer();
   renderMap();
   renderFrames();
   renderHazards();
@@ -878,7 +964,7 @@ function renderHazardDetail(head, panel, h) {
       <div><dt>Size</dt><dd>${esc(fmtSize(h.length_m))}${h.area_m2 ? `, ${h.area_m2.toFixed(2)} m&sup2;` : ""}</dd></div>
       <div><dt>Confidence</dt><dd>${h.confidence != null ? fmtConfidence(h.confidence) : "entered by hand"}</dd></div>
       <div><dt>Seen in</dt><dd class="sightings" id="sightings">${plural(h.observations || 1, "photo")}</dd></div>
-      <div><dt>Position</dt><dd>${loc}</dd></div>
+      ${state.mapped ? `<div><dt>Position</dt><dd>${loc}</dd></div>` : ""}
       <div><dt>Review</dt><dd>${esc(REVIEW_LABELS[h.review_status] || h.review_status)}</dd></div>
       <div><dt>Found by</dt><dd>${esc(h.model || h.source)}</dd></div>
       ${state.remote ? `<div><dt>Upload</dt><dd>${h.sync_status === "synced"
@@ -938,8 +1024,9 @@ function renderFrameDetail(head, panel, img) {
   head.innerHTML = `<div><h2>Photo ${index}</h2><p>${img.skipped_reason
     ? `Set aside because it is ${esc(img.skipped_reason)}. Kept on record but not checked for damage`
     : `${plural(img.defect_count, "defect")} spotted in it`}</p></div>`;
+  const shownLarge = !$("view-panel").hidden;
   panel.innerHTML = `
-    <div class="detail-media"><img class="frame-img" src="/images/${img.id}/file?variant=annotated" alt="Photo ${index} with detections outlined" title="Open full size"></div>
+    ${shownLarge ? "" : `<div class="detail-media"><img class="frame-img" src="/images/${img.id}/file?variant=annotated" alt="Photo ${index} with detections outlined" title="Open full size"></div>`}
     <dl class="facts">
       <div><dt>Taken</dt><dd>${esc(when)}</dd></div>
       <div><dt>Drone at</dt><dd>${pos}${gpsNote}</dd></div>
@@ -952,8 +1039,8 @@ function renderFrameDetail(head, panel, img) {
       <a class="btn btn-small btn-primary" href="/frames/${img.id}">See every step</a>
       <a class="btn btn-small" href="/images/${img.id}/file?variant=original" target="_blank" rel="noopener">Original photo</a>
     </div>`;
-  panel.querySelector(".frame-img").onclick = () =>
-    window.open(`/images/${img.id}/file?variant=annotated`, "_blank", "noopener");
+  const small = panel.querySelector(".frame-img");
+  if (small) small.onclick = () => window.open(`/images/${img.id}/file?variant=annotated`, "_blank", "noopener");
 }
 
 // ------------------------------------------------------------ actions
@@ -1156,6 +1243,8 @@ async function init() {
   new ResizeObserver(() => { renderStepBody(); updateFades(); }).observe($("plot"));
   document.querySelectorAll("#demo-btn, [data-demo]").forEach((b) => { b.onclick = startDemo; });
   $("upload-form").onsubmit = startInspection;
+  $("view-prev").onclick = () => stepViewer(-1);
+  $("view-next").onclick = () => stepViewer(1);
   $("add-btn").onclick = () => $("more-files").click();
   $("more-files").onchange = (e) => {
     const photos = [...e.target.files];
