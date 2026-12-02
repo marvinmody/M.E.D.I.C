@@ -42,16 +42,17 @@ Click **Fly demo mission**.
 - The drone isn't built yet, so this is a simulated flight along Hudson
   Street next to campus. The coordinates are real, the road images are
   generated.
-- Point at the dark band at the top, the process road. It is the whole
-  pipeline in one line: photos taken, sharp enough to check, defects
-  spotted, hazards on record, and how many to fix first. The little drone
-  moves along it as the flight goes.
-- On the map the yellow dashed line is the flight path. Hazards appear as
-  sign shapes: a red octagon like a stop sign is high, an orange diamond like
-  a warning sign is moderate, a green circle is low.
+- Point at the five numbers at the top, under "What happened to the
+  photos". That row is the whole pipeline in one line: photos taken, sharp
+  enough to check, defects spotted, hazards on record, and how many to fix
+  first. The numbers climb as the flight goes, and the blue bar under them
+  shows how far along it is.
+- On the map the blue line is the flight path and each white dot is a photo.
+  Hazards appear as sign shapes: a red octagon like a stop sign is high, an
+  orange diamond like a warning sign is moderate, a green circle is low.
 - Point at the photo strip. Photo 4 says "Blurry". We blurred it on purpose
   to show that a bad picture is kept on record but never turns into a bad
-  report. That is the "1 blurry, set aside" under the second stop.
+  report. That is the "1 blurry, set aside" under the second number.
 - Later photos say "no GPS" and "stale GPS". Those are also injected on
   purpose, and we come back to them below.
 
@@ -64,9 +65,12 @@ repair list underneath is sorted worst first.
 - The size is in real meters, worked out from the altitude and camera angle.
   The severity comes from that size, not from how confident the detector is.
 - "Seen in 2 photos" means two overlapping photos saw the same defect. It is
-  merged into one record instead of being reported twice. The process road
-  says how many repeat sightings were merged.
-- An operator can confirm it, dismiss it or change the severity.
+  merged into one record instead of being reported twice. The fourth number
+  at the top says how many repeat sightings were merged.
+- An operator can confirm it, dismiss it or change the severity. Click
+  **Confirm** and point at the Database panel on the left: "Reviewed" and
+  "Training labels" go up. Confirmed hazards become labeled examples for
+  the next model.
 
 ## 4. How it was found (1.5 minutes)
 
@@ -85,7 +89,7 @@ Click **See how it was found**. Use the down arrow to move through the steps.
 6. **Decide what to report.** Each detection has a confidence. High enough
    is reported, in between is flagged for a person to check, low is dropped.
 7. **Measure and grade.** Pixels to centimeters, then the severity rule.
-8. **Place it on the map.** The yellow box is the patch of road this photo
+8. **Place it on the map.** The blue outline is the patch of road this photo
    covers. The pin is placed from where the defect sits in the picture, so it
    marks the defect, not the drone.
 9. **Save the record.** Every defect gets a permanent ID and waits locally
