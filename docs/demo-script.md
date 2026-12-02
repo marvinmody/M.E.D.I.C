@@ -27,6 +27,9 @@ under each step are what we say, not something to read word for word.
    run, that finished inspection is still in the list to fall back on.
 5. To start from an empty list, stop the server, move `backend/medic.db` and
    the `backend/uploads` folder somewhere else, and start it again.
+6. The dashboard follows the computer's light or dark setting. The round
+   button at the right of the top bar switches it. Use the light theme on a
+   projector in a bright room.
 
 ## 1. The problem (30 seconds)
 
@@ -42,35 +45,41 @@ Click **Fly demo mission**.
 - The drone isn't built yet, so this is a simulated flight along Hudson
   Street next to campus. The coordinates are real, the road images are
   generated.
-- Point at the five numbers at the top, under "What happened to the
-  photos". That row is the whole pipeline in one line: photos taken, sharp
-  enough to check, defects spotted, hazards on record, and how many to fix
-  first. The numbers climb as the flight goes, and the blue bar under them
-  shows how far along it is.
+- Point at the five numbered tabs at the top. They are the whole pipeline in
+  order: photos taken, sharp enough to check, defects spotted, hazards on
+  record, and how many to fix first. The numbers climb as the flight goes,
+  and the chart under them draws itself one photo at a time.
 - On the map the blue line is the flight path and each white dot is a photo.
   Hazards appear as sign shapes: a red octagon like a stop sign is high, an
   orange diamond like a warning sign is moderate, a green circle is low.
 - Point at the photo strip. Photo 4 says "Blurry". We blurred it on purpose
   to show that a bad picture is kept on record but never turns into a bad
-  report. That is the "1 blurry, set aside" under the second number.
+  report. Click tab 2, **Sharp enough to check**. Its line goes flat at
+  photo 4 and falls below the thin line for photos taken. That gap is the
+  photo that was set aside.
 - Later photos say "no GPS" and "stale GPS". Those are also injected on
   purpose, and we come back to them below.
 
 ## 3. One hazard (45 seconds)
 
 When the flight ends, the worst hazard opens on the right by itself. The
-repair list underneath is sorted worst first.
+repair list underneath is sorted worst first, and the bar behind each name
+compares size.
 
 - The close-up is cropped from the drone photo.
 - The size is in real meters, worked out from the altitude and camera angle.
   The severity comes from that size, not from how confident the detector is.
 - "Seen in 2 photos" means two overlapping photos saw the same defect. It is
-  merged into one record instead of being reported twice. The fourth number
-  at the top says how many repeat sightings were merged.
+  merged into one record instead of being reported twice. Click tab 4,
+  **Hazards on record**. The thin line is defects spotted, the solid line is
+  hazards, and the gap between them is the repeat sightings that were merged.
+- Move the pointer along the chart. The readout gives the count up to that
+  photo and the photo's dot grows on the map. Clicking opens that photo.
 - An operator can confirm it, dismiss it or change the severity. Click
-  **Confirm** and point at the Database panel on the left: "Reviewed" and
-  "Training labels" go up. Confirmed hazards become labeled examples for
-  the next model.
+  **Confirm** in the repair list. The row now says Confirmed, and "Training
+  labels" counts it in both the Export and storage panel and the Database
+  panel on the left. Confirmed hazards become labeled examples for the next
+  model.
 
 ## 4. How it was found (1.5 minutes)
 
@@ -129,10 +138,11 @@ Click **Real road photos, RDD2022 drone test set** in the list.
 
 ## 7. The report (20 seconds)
 
-Click **Open report**. It is a printable list for a maintenance crew with
-close-ups, sizes and locations, worst first. The sign shapes still work on a
-black and white printer. GeoJSON and KML give the same hazards as map files
-that open in Google Earth or GIS software.
+In the **Export and storage** panel, click **Open** next to Printable
+report. It is a list for a maintenance crew with close-ups, sizes and
+locations, worst first. The sign shapes still work on a black and white
+printer. The two **Download** buttons under it give the same hazards as
+GeoJSON and KML, map files that open in GIS software and Google Earth.
 
 ## 8. What is real and what is next (30 seconds)
 
