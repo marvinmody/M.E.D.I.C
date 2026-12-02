@@ -256,14 +256,25 @@ IoU 0.5:
 | Detector | Precision | Recall | Pothole recall | Crack recall | False alarms on clean photos |
 | --- | --- | --- | --- | --- | --- |
 | OpenCV baseline (1,500 photo subset) | 0.2% | 2.9% | 1.6% | 3.3% | 100% |
-| YOLOv8n, reported detections | 85% | 31% | 49% | 26% | 2.0% |
-| YOLOv8n, including flagged for review | 73% | 51% | 63% | 48% | 9.4% |
+| YOLOv8n after 12 epochs, reported detections | 80.6% | 40.7% | 55.9% | 36.4% | 4.2% |
+| YOLOv8n after 40 epochs, reported detections | 80.5% | 49.5% | 62.2% | 45.9% | 5.5% |
+| YOLOv8n after 40 epochs, including flagged for review | 68.5% | 64.2% | 71.6% | 62.1% | 14.0% |
 
-Reported means confidence of 0.50 or more, flagged for review means 0.30 to
-0.50. The model rarely raises a false alarm and almost never confuses a
-pothole with a crack, but it misses about half of what is labeled, mostly
-cracks. That is well short of the proposed 90% recall. The weights are not in
-the repo, so train them as below.
+The 40 epoch model, `rdd2022-yolov8n-v2`, is the one the server uses. Its
+mAP@0.5 is 69.5% and its mAP@0.5:0.95 is 38.3%, up from 64.1% and 33.5% after
+12 epochs. Reported means a confidence of 0.42 or more (0.41 for the 12
+epoch model), flagged for review means 0.26 to 0.42. Both cut-offs are picked
+on the validation photos, see
+[Choosing the confidence cut-offs](#choosing-the-confidence-cut-offs).
+
+When the model reports something it is right four times out of five, and it
+almost never confuses a pothole with a crack. It still misses half of what is
+labeled, mostly cracks, which is well short of the proposed 90% recall. False
+alarms on defect-free photos came out at 5.5% here, a little over the 5% the
+cut-off was chosen for. On the validation photos it was 4.8%. The validation
+score barely moved over the last six epochs, so training this model longer on
+the same photos will not close the gap. The weights are not in the repo, so
+train them as below.
 
 ### Training
 
@@ -271,13 +282,16 @@ the repo, so train them as below.
 pip install -r requirements-yolo.txt
 python scripts/prepare_rdd2022.py
 python scripts/train_yolo.py --data data/rdd2022/data.yaml --base yolov8n.pt \
-    --epochs 12 --batch 32 --name rdd2022-yolov8n
+    --epochs 40 --batch 32 --workers 2 --name rdd2022-yolov8n-v2
 ```
 
 `prepare_rdd2022.py` downloads RDD2022 (about 2.3 GB without Norway) and
-writes 21,161 training, 4,502 validation and 4,561 test photos. Twelve epochs
-take about an hour on an RTX 4060 laptop GPU. If a run is interrupted,
-`--resume data/generated/runs/<name>/weights/last.pt` continues it.
+writes 21,161 training, 4,502 validation and 4,561 test photos. Forty epochs
+take about six hours on an RTX 4060 laptop GPU, and `--workers 2` keeps the
+memory use down on a 16 GB laptop. Keep the laptop plugged in and stop it
+from going to sleep, because training stands still while it sleeps. If a run
+is interrupted, `--resume data/generated/runs/<name>/weights/last.pt`
+continues it.
 
 Each run saves the weights and a JSON record of the dataset checksum, seed,
 settings and library versions next to them.
@@ -285,7 +299,7 @@ settings and library versions next to them.
 ### Choosing the confidence cut-offs
 
 ```bash
-python scripts/calibrate_thresholds.py --model models/rdd2022-yolov8n.pt --data data/rdd2022 --write
+python scripts/calibrate_thresholds.py --model models/rdd2022-yolov8n-v2.pt --data data/rdd2022 --write
 ```
 
 This runs the model over the validation photos and picks the lowest cut-off
@@ -297,7 +311,7 @@ the weights and used from then on.
 
 ```bash
 python scripts/evaluate.py --data data/rdd2022 --annotations test_annotations.json \
-    --detector models/rdd2022-yolov8n.pt
+    --detector models/rdd2022-yolov8n-v2.pt
 ```
 
 Prints classification accuracy, precision, recall, F1, mAP@0.5,

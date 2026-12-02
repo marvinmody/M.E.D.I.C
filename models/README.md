@@ -1,13 +1,15 @@
 # Models
 
-Weights are not committed (they are large and change often). Put `.pt`
-files in this folder and point the backend at one:
+Weights are not committed (they are large and change often). The server
+looks in this folder for models saved by `scripts/train_yolo.py` and uses the
+one with the best validation score. To choose one yourself, point the backend
+at it:
 
 ```bash
 MEDIC_DETECTOR=models/medic-20270302-1400.pt python backend/main.py
 ```
 
-If the variable is not set, or the file can't be loaded, MEDIC uses the
+With no trained model here, or if the file can't be loaded, MEDIC uses the
 OpenCV baseline detector instead and logs why.
 
 ## Training our own
@@ -28,11 +30,13 @@ code path works. It will not detect real potholes.
 
 ## The RDD2022 model
 
-`rdd2022-yolov8n.pt` is what the main README's "Training on real road
-photos" section produces: YOLOv8n fine-tuned for 12 epochs on the RDD2022
-photos (all countries except Norway), four classes (longitudinal, transverse
-and alligator cracks, and potholes) that MEDIC reports as crack or pothole.
-Its JSON file has the checksums and the final validation scores. It was
+`rdd2022-yolov8n-v2.pt` is what the main README's "Training" section
+produces: YOLOv8n fine-tuned for 40 epochs on the RDD2022 photos (all
+countries except Norway), four classes (longitudinal, transverse and
+alligator cracks, and potholes) that MEDIC reports as crack or pothole. Its
+JSON file has the checksums, the final validation scores and the confidence
+cut-offs. `rdd2022-yolov8n.pt` is the earlier 12 epoch run. It scores lower,
+so the server only uses it when the 40 epoch one is missing. It was
 trained on RDD2022 (Arya et al., CC BY-SA 4.0), so credit the dataset if you
 share the weights or results from it.
 

@@ -17,7 +17,7 @@ under each step are what we say, not something to read word for word.
    in that case.
 
 2. Open http://127.0.0.1:5000 in Chrome. It opens on the screen for adding
-   photos. The top bar should say "Photos analyzed with rdd2022-yolov8n, demo
+   photos. The top bar should say "Photos analyzed with rdd2022-yolov8n-v2, demo
    flight with baseline-opencv". Fly one demo mission and check the map
    loads, since the map tiles need internet.
 3. In a second terminal, run `python scripts/load_real_samples.py` once. It
@@ -128,7 +128,7 @@ the sidebar. Demo flights are listed separately below it.
   so there is no map. The photo itself is shown large, with a red outline
   around each pothole, blue around each crack, and dashed yellow around
   anything the model was unsure about.
-- Click the top hazard in the repair list: a real pothole, found at 92%
+- Click the top hazard in the repair list: a real pothole, found at 90%
   confidence. Its outline lights up in the photo and the rest of the photo
   dims. It works the other way too: click an outline in the photo and that
   hazard opens on the right. With no sizes to compare, the bars in the list
@@ -144,10 +144,10 @@ the sidebar. Demo flights are listed separately below it.
   road photos and click **Analyze**. They are checked one at a time while
   everyone watches, the bar over the Analyze step fills as they go, and each
   one is saved to the database.
-- Be straight about the numbers. On 4,561 test photos it finds about a third
-  of the labeled defects when it is confident, and about half if we count
-  the ones it flags for review. When it does report something it is right 85%
-  of the time. The hand-tuned detector from the demo flight found 3% on the
+- Be straight about the numbers. On 4,561 test photos it finds half of the
+  labeled defects when it is confident, and about two thirds if we count the
+  ones it flags for review. When it does report something it is right 80% of
+  the time. The hand-tuned detector from the demo flight found 3% on the
   same kind of photos.
 
 ## 7. The report (20 seconds)
@@ -176,9 +176,10 @@ and the top bar says which is which.
 
 **Why is recall so low?** Most misses are cracks. They are long and thin, and
 RDD2022's labels box them inconsistently, so a reasonable detection often
-doesn't overlap the label enough to count. We trained for 12 epochs on a
-laptop and it was still improving. Training longer and adding our own photos
-are the next steps.
+doesn't overlap the label enough to count. We trained the smallest YOLO
+model for 40 epochs on a laptop. That took recall from 41% to 50%, and the
+score had levelled off by the end, so training longer won't fix the rest.
+Adding our own labeled photos is the next step.
 
 **How accurate is the location?** In the simulation the pins land about
 0.4 m from where the simulator put each defect. The requirement is 5 m.
