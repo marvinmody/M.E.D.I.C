@@ -802,7 +802,9 @@ function drawMarks(stage, img, marks) {
   const focused = stage.contains(document.activeElement) ? document.activeElement.dataset.detection : null;
   stage.querySelectorAll(".mark").forEach((el) => el.remove());
   let anyPicked = false;
-  for (const d of marks) {
+  // largest first, so a small box inside a large one ends up on top and can still be pressed
+  const area = (d) => (d.bbox[2] - d.bbox[0]) * (d.bbox[3] - d.bbox[1]);
+  for (const d of [...marks].sort((p, q) => area(q) - area(p))) {
     const [x1, y1, x2, y2] = d.bbox;
     const unsure = d.detection_status === "review";
     const isPicked = d.hazard_id != null && d.hazard_id === picked;
