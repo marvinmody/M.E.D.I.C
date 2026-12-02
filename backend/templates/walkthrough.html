@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+<script src="{{ url_for('static', filename='js/theme.js') }}"></script>
 <title>MEDIC: how a photo is processed</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,6 +25,9 @@
     <span id="frame-pos" class="detector"></span>
     <a id="next-frame" class="topbar-btn">Next photo</a>
     <a id="back-link" class="topbar-btn" href="/">Dashboard</a>
+    <button class="icon-btn" type="button" data-theme-toggle>
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.75a6.25 6.25 0 0 1 0 12.5z" fill="currentColor"/></svg>
+    </button>
   </nav>
 </header>
 

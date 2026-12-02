@@ -418,15 +418,15 @@ function renderMap() {
   const frames = framePositions();
   const path = frames.map((i) => [i.latitude, i.longitude]);
   if (path.length > 1) {
-    // a blue line with a white edge, so it stays readable over any tile
-    L.polyline(path, { color: "#ffffff", weight: 8, opacity: 0.95 }).addTo(route);
-    L.polyline(path, { color: "#0071e3", weight: 4 }).addTo(route);
+    // a blue line with an edge around it, so it stays readable over any tile.
+    // The colors come from the stylesheet (.route-casing, .route-line).
+    L.polyline(path, { className: "route-casing", weight: 8, opacity: 0.95 }).addTo(route);
+    L.polyline(path, { className: "route-line", weight: 4 }).addTo(route);
   }
   frames.forEach((img) => {
     const selected = state.selected && state.selected.type === "frame" && state.selected.id === img.id;
     L.circleMarker([img.latitude, img.longitude], {
-      radius: selected ? 7 : 3.5, color: "#0071e3", weight: selected ? 4 : 1.5,
-      fillColor: "#ffffff", fillOpacity: 1,
+      className: "route-dot", radius: selected ? 7 : 3.5, weight: selected ? 4 : 1.5, fillOpacity: 1,
     }).bindTooltip(`Photo ${state.images.indexOf(img) + 1}`).on("click", () => select("frame", img.id)).addTo(route);
   });
 

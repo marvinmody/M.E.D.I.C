@@ -138,6 +138,8 @@ table.plain td { padding: 0.55rem 0.75rem; border-top: 1px solid var(--hairline-
 
 .mini-map { height: 420px; border-radius: var(--r-card); overflow: hidden; background: var(--panel); isolation: isolate; }
 .step .mini-map img.leaflet-tile { filter: var(--tile-filter); mix-blend-mode: normal; }
+.footprint { stroke: var(--accent-fill); fill: var(--accent-fill); }
+.sight-line { stroke: var(--text); }
 .record-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; font-size: 0.875rem; }
 .record-list li { background: var(--surface); border-radius: var(--r-inner); padding: 0.75rem 0.95rem; }
 .record-list b a { color: var(--accent); text-decoration: none; }
