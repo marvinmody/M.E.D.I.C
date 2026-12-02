@@ -711,11 +711,24 @@ input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); out
 .field { display: grid; gap: 0.3rem; font-size: 0.8125rem; color: var(--text-2); }
 .start-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.6rem 1rem; padding: 0.6rem 1rem 0.85rem; }
 .start-actions .hint { flex: 1 1 16rem; }
-.how { margin: 0; padding: 0 0.25rem; list-style: none; counter-reset: how; }
-.how li { counter-increment: how; display: flex; gap: 0.75rem; padding: 0.6rem 0; font-size: 0.875rem; color: var(--text-2); }
-.how li + li { border-top: 1px solid var(--hairline-soft); }
-.how li::before { content: counter(how); flex: 0 0 1rem; color: var(--text-3); }
-.how b { font-weight: 500; color: var(--text); }
+
+/* ---- add, analyze, review: the three steps for photos
+   A bar over each step: gray track, filled as far as the step is done.
+   Finished steps fill in gray, the current one in the accent color. */
+.flow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
+.flow-step { position: relative; display: grid; align-content: start; gap: 0.15rem; padding-top: 0.65rem; }
+.flow-step::before, .flow-step::after { content: ""; position: absolute; top: 0; left: 0; height: 2px; border-radius: 1px; }
+.flow-step::before { right: 0; background: var(--hairline); }
+.flow-step::after { width: calc(var(--share, 0) * 100%); background: var(--text-3); transition: width 0.5s ease; }
+.flow-step.is-now::after { background: var(--accent-fill); }
+.flow-title { display: flex; align-items: center; gap: 0.45rem; font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; color: var(--text-2); }
+.flow-title .n { display: inline-grid; place-items: center; min-width: 0.6rem; color: var(--text-3); }
+.flow-step.is-done .flow-title, .flow-step.is-now .flow-title { color: var(--text); }
+.flow-step.is-now .flow-title { font-weight: 600; }
+.flow-step.is-now .flow-title .n { color: var(--accent); }
+.flow-sub { font-size: 0.8125rem; line-height: 1.35; color: var(--text-2); }
+.flow-step.is-next .flow-sub { color: var(--text-3); }
+#insp-flow { margin-top: 1rem; }
 
 /* ---- toast */
 .toast {
@@ -771,7 +784,9 @@ input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); out
   .row-value { min-width: 3.9rem; }
   .plot { height: 190px; }
   .pair-map .viewer { height: 280px; }
+  .flow { gap: 0.5rem; }
+  .flow-step:not(.is-now) .flow-sub { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .progress-fill, .btn, .drop, .fades::before, .fades::after { transition: none; }
+  .progress-fill, .btn, .drop, .fades::before, .fades::after, .flow-step::after { transition: none; }
 }

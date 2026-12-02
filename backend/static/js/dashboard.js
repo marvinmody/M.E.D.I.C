@@ -303,7 +303,8 @@ function renderInspection() {
   const uploading = state.upload && state.upload.inspection_id === insp.id ? state.upload : null;
   let sentence;
   if (uploading && uploading.done < uploading.total) {
-    sentence = `Analyzing photo ${uploading.done + 1} of ${uploading.total}. Each one opens below as soon as it is done.`;
+    sentence = (s.hazards ? `${plural(s.hazards, "hazard")} found so far. ` : "") +
+      "Each photo opens below as soon as it has been analyzed.";
   } else if (s.hazards && !state.mapped && (s.by_severity.uncertain || 0) === s.hazards) {
     // real photos with no GPS or height: say what was found, and why nothing is graded
     const inPhotos = state.images.filter((i) => i.defect_count > 0).length;
@@ -326,6 +327,7 @@ function renderInspection() {
   $("add-btn").hidden = insp.kind === "demo";
   $("add-btn").disabled = Boolean(state.upload);
 
+  renderInspectionFlow();
   renderSteps();
   renderViewer();
   renderMap();
@@ -333,6 +335,76 @@ function renderInspection() {
   renderHazards();
   renderDetail();
   renderOutputs();
+}
+
+// add, analyze, review ---------------------------------------------------
+// What a person does with photos, as three steps. The start screen shows them
+// before anything has happened, and a photo inspection shows which one it is
+// at. The bar over a step fills as that step gets done.
+
+const CHECK_MARK = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" ' +
+  'stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.4 5 8.8l4.5-5.4"/></svg>';
+
+// steps: [{title, sub, at: "done" | "now" | "next", share}], share being how much of the step is done
+function renderFlow(el, steps) {
+  if (el.children.length !== steps.length) {
+    // built once and updated in place after that, so the bars can animate
+    el.innerHTML = steps.map(() => '<li><span class="flow-title"><span class="n"></span><span class="t"></span>' +
+      '<span class="sr-only"></span></span><span class="flow-sub"></span></li>').join("");
+  }
+  steps.forEach((step, i) => {
+    const li = el.children[i];
+    li.className = `flow-step is-${step.at}`;
+    if (step.at === "now") li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current");
+    li.style.setProperty("--share", step.at === "done" ? 1 : step.at === "now" ? (step.share ?? 1) : 0);
+    li.querySelector(".n").innerHTML = step.at === "done" ? CHECK_MARK : String(i + 1);
+    li.querySelector(".t").textContent = step.title;
+    li.querySelector(".sr-only").textContent = step.at === "done" ? ", done" : step.at === "now" ? ", this is the current step" : "";
+    li.querySelector(".flow-sub").textContent = step.sub;
+  });
+}
+
+function renderStartFlow() {
+  const n = chosenFiles().length;
+  renderFlow($("start-flow"), [
+    { title: "Add photos", at: "now",
+      sub: n ? `${plural(n, "photo")} ready. Press Analyze to go on.`
+             : "Straight down from a known height is best, so sizes can be measured." },
+    { title: "Analyze", at: "next", sub: "Blurry photos are set aside. Potholes and cracks are outlined in the rest." },
+    { title: "Review", at: "next", sub: "Confirm what was found, then print or export the repair list." },
+  ]);
+}
+
+function renderInspectionFlow() {
+  const el = $("insp-flow");
+  const insp = state.inspection;
+  // a demo flight has its own five steps further down
+  el.hidden = insp.kind === "demo";
+  if (el.hidden) return;
+  const u = state.upload && state.upload.inspection_id === insp.id ? state.upload : null;
+  const have = state.images.length;
+  const setAside = state.images.filter((i) => i.skipped_reason).length;
+  const n = state.hazards.length;
+  const confirmed = state.hazards.filter((h) => h.review_status === "confirmed").length;
+  let add, analyze, review;
+  if (u) {
+    add = { at: "done", sub: `${plural(have + u.total - u.done, "photo")} added` };
+    analyze = { at: "now", share: Math.max(0.03, u.done / u.total),
+                sub: `Analyzing photo ${Math.min(u.done + 1, u.total)} of ${u.total}` };
+    review = { at: "next", sub: n ? `${plural(n, "hazard")} found so far` : "The repair list fills in as photos finish" };
+  } else if (!have) {
+    add = { at: "now", sub: "No photos yet. Use Add photos, or drop them anywhere on this page." };
+    analyze = { at: "next", sub: "Each photo is searched for potholes and cracks" };
+    review = { at: "next", sub: "Confirm what was found, then print or export" };
+  } else {
+    add = { at: "done", sub: `${plural(have, "photo")} added` };
+    analyze = { at: "done", sub: setAside ? `${have - setAside} analyzed, ${setAside} set aside`
+                                          : have === 1 ? "Analyzed" : `All ${have} analyzed` };
+    review = !n ? { at: "done", sub: "Nothing was found, so there is nothing to review" }
+      : confirmed === n ? { at: "done", sub: n === 1 ? "The one hazard is confirmed" : `All ${n} hazards confirmed` }
+      : { at: "now", share: Math.max(0.03, confirmed / n), sub: `${confirmed} of ${plural(n, "hazard")} confirmed` };
+  }
+  renderFlow(el, [{ title: "Add photos", ...add }, { title: "Analyze", ...analyze }, { title: "Review", ...review }]);
 }
 
 // the steps ------------------------------------------------------------
@@ -733,7 +805,7 @@ function renderViewer() {
     const busy = state.upload && state.upload.inspection_id === state.currentId;
     $("view-title").textContent = "Photos";
     $("view-sub").textContent = "Each photo opens here as it is analyzed";
-    box.innerHTML = `<p class="none">${busy ? "Checking the first photo." : "No photos yet."}</p>`;
+    box.innerHTML = `<p class="none">${busy ? "Analyzing the first photo." : "No photos yet."}</p>`;
     return;
   }
   const marks = viewerMarks(img);
@@ -1132,6 +1204,7 @@ function showStart() {
   if (location.hash !== "#/new") history.replaceState(null, "", "#/new");
   $("inspection").hidden = true;
   $("start").hidden = false;
+  renderStartFlow();
   renderInspectionList();
   window.scrollTo(0, 0);
 }
@@ -1146,6 +1219,7 @@ function updateDropText() {
     : "or choose files. JPEG or PNG, as many as you like.";
   $("upload-btn").disabled = !files.length;
   $("upload-btn").textContent = files.length ? `Analyze ${plural(files.length, "photo")}` : "Analyze photos";
+  renderStartFlow();
 }
 
 // where and how high the photos were taken, if the person filled any of it in

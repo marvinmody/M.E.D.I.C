@@ -54,6 +54,7 @@
       <h1>Inspect road photos</h1>
       <p class="sentence">Add photos of a road. Each one is checked for potholes and cracks, and the photos
         and everything found in them are saved to the database.</p>
+      <ol id="start-flow" class="flow" aria-label="The three steps"></ol>
 
       <form id="upload-form" class="panel">
         <label id="drop" class="drop" for="files">
@@ -83,12 +84,6 @@
         </div>
       </form>
 
-      <ol class="how">
-        <li><span><b>Add photos.</b> Looking straight down from a known height is best, because then sizes can be measured.</span></li>
-        <li><span><b>Each photo is checked.</b> Blurry ones are set aside. In the rest, potholes and cracks are outlined.</span></li>
-        <li><span><b>Review.</b> You get the photos with the damage marked and a worst-first repair list to confirm, print or export.</span></li>
-      </ol>
-
       <section class="panel" aria-labelledby="demo-title">
         <header class="panel-head">
           <div>
@@ -111,6 +106,8 @@
         <button id="add-btn" class="btn" type="button" hidden>Add photos</button>
         <input id="more-files" type="file" accept="image/*" multiple hidden>
       </header>
+      <!-- photos only: add, analyze, review, and which of the three this inspection is at -->
+      <ol id="insp-flow" class="flow" aria-label="Where this inspection is" hidden></ol>
       <p id="insp-sentence" class="sentence"></p>
       </div>
 
