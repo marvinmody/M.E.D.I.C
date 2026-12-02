@@ -23,6 +23,7 @@ const state = {
   map: null,
   layers: {},
   fitted: null,          // "<inspection id>:<points>" the map was last fitted to
+  remote: null,          // URL of the remote database, if one is set up
 };
 
 const $ = (id) => document.getElementById(id);
@@ -114,8 +115,38 @@ async function loadHealth() {
   }
 }
 
+function remoteState(sync) {
+  // one short phrase for the connection to the remote database (JA-11)
+  if (!sync.remote) return "Not set up";
+  const last = sync.last_push;
+  if (last && (last.error || (last.images && last.images.error))) return '<span class="flag">Not reachable</span>';
+  const waiting = sync.pending + sync.images_pending;
+  if (waiting) return `${waiting} waiting to upload`;
+  return last ? "Up to date" : "Connected";
+}
+
+async function loadStats() {
+  try {
+    const [s, sync] = await Promise.all([api("/stats"), api("/sync/status")]);
+    state.remote = sync.remote || null;
+    const reviewed = s.hazards.by_review_status.confirmed + s.hazards.by_review_status.dismissed;
+    const rows = [
+      ["Photos", esc(s.images.total)],
+      ["Hazards", esc(s.hazards.total)],
+      ["Reviewed", esc(`${reviewed} of ${s.hazards.total}`)],
+      ["Training labels", esc(s.training_labels.confirmed_sightings)],
+      ["Remote database", remoteState(sync)],
+    ];
+    if (sync.transmission_s) {
+      rows.push(["Upload time", esc(`${sync.transmission_s.mean} s average, ${sync.transmission_s.max} s longest`)]);
+    }
+    $("db-stats").innerHTML = rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join("");
+  } catch (_) { /* the panel is optional */ }
+}
+
 async function loadInspections() {
   state.inspections = await api("/inspections");
+  loadStats();
   renderInspectionList();
   $("empty").hidden = state.inspections.length > 0;
   if (!state.inspections.length) $("inspection").hidden = true;
@@ -297,7 +328,7 @@ function renderProcess() {
   ];
   $("stops").innerHTML = stops.map((st) => `
     <li class="stop${st.n ? "" : " dim"}">
-      <span class="stop-num">${st.glyph ? SEVERITY.glyph(st.glyph, { outline: "#fff", width: 1.4 }) : ""}${st.n}</span>
+      <span class="stop-num">${st.glyph ? SEVERITY.glyph(st.glyph) : ""}${st.n}</span>
       <span class="stop-label">${esc(st.label)}</span>
       <span class="stop-note">${esc(st.note)}</span>
     </li>`).join("");
@@ -305,10 +336,10 @@ function renderProcess() {
 
 function renderMission() {
   const m = state.mission;
-  const drone = $("drone");
+  const fill = $("progress-fill");
   const label = $("mission-label");
   if (!m || m.inspection_id !== state.currentId || m.state === "complete") {
-    drone.setAttribute("hidden", "");
+    fill.style.width = "0";
     label.textContent = "";
     return;
   }
@@ -319,9 +350,7 @@ function renderMission() {
     flying: `Flying: photo ${m.frames_done} of ${total}`,
     failed: `Demo mission stopped: ${m.error || "unknown error"}`,
   }[m.state] || m.state;
-  drone.toggleAttribute("hidden", m.state === "failed"); // an SVG element has no .hidden property
-  const progress = total ? m.frames_done / total : 0;
-  drone.style.left = `calc(17px + ${progress} * (100% - 34px))`;
+  fill.style.width = m.state === "failed" ? "0" : `${total ? (100 * m.frames_done) / total : 2}%`;
 }
 
 // map ------------------------------------------------------------------
@@ -382,14 +411,14 @@ function renderMap() {
   const frames = framePositions();
   const path = frames.map((i) => [i.latitude, i.longitude]);
   if (path.length > 1) {
-    // dark casing with a dashed paint line on top, like a road center line
-    L.polyline(path, { color: "#1e2225", weight: 7, opacity: 0.6 }).addTo(route);
-    L.polyline(path, { color: "#f2c230", weight: 3, dashArray: "10 8" }).addTo(route);
+    // a blue line with a white edge, so it stays readable over any tile
+    L.polyline(path, { color: "#ffffff", weight: 8, opacity: 0.95 }).addTo(route);
+    L.polyline(path, { color: "#0071e3", weight: 4 }).addTo(route);
   }
   frames.forEach((img) => {
     const selected = state.selected && state.selected.type === "frame" && state.selected.id === img.id;
     L.circleMarker([img.latitude, img.longitude], {
-      radius: selected ? 7 : 3.5, color: selected ? "#f2c230" : "#1e2225", weight: selected ? 3 : 1.5,
+      radius: selected ? 7 : 3.5, color: "#0071e3", weight: selected ? 4 : 1.5,
       fillColor: "#ffffff", fillOpacity: 1,
     }).bindTooltip(`Photo ${state.images.indexOf(img) + 1}`).on("click", () => select("frame", img.id)).addTo(route);
   });
@@ -589,19 +618,23 @@ function renderHazardDetail(panel, h) {
       <h3>${esc(hazardName(h))} ${SEVERITY.tag(h.severity)}</h3>
       ${h.severity_reason ? `<p class="why">${esc(titleCase(h.severity_reason.replace(/\.$/, "")))}.</p>` : ""}
       <dl class="facts">
-        <dt>Size</dt><dd>${esc(fmtSize(h.length_m))}${h.area_m2 ? `, ${h.area_m2.toFixed(2)} m&sup2;` : ""}</dd>
-        <dt>Confidence</dt><dd>${h.confidence != null ? fmtConfidence(h.confidence) : "entered by hand"}</dd>
-        <dt>Seen in</dt><dd>${plural(h.observations || 1, "photo")}</dd>
-        <dt>Position</dt><dd>${loc}</dd>
-        <dt>Review</dt><dd>${esc(REVIEW_LABELS[h.review_status] || h.review_status)}</dd>
-        <dt>Found by</dt><dd>${esc(h.model || h.source)}</dd>
+        <div><dt>Size</dt><dd>${esc(fmtSize(h.length_m))}${h.area_m2 ? `, ${h.area_m2.toFixed(2)} m&sup2;` : ""}</dd></div>
+        <div><dt>Confidence</dt><dd>${h.confidence != null ? fmtConfidence(h.confidence) : "entered by hand"}</dd></div>
+        <div><dt>Seen in</dt><dd class="sightings" id="sightings">${plural(h.observations || 1, "photo")}</dd></div>
+        <div><dt>Position</dt><dd>${loc}</dd></div>
+        <div><dt>Review</dt><dd>${esc(REVIEW_LABELS[h.review_status] || h.review_status)}</dd></div>
+        <div><dt>Found by</dt><dd>${esc(h.model || h.source)}</dd></div>
+        ${state.remote ? `<div><dt>Upload</dt><dd>${h.sync_status === "synced"
+          ? "Stored in the remote database" + (h.transmission_s != null ? `, ${h.transmission_s.toFixed(1)} s after it was found` : "")
+          : '<span class="flag">Waiting to upload</span>'}</dd></div>` : ""}
       </dl>
       <div class="actions"></div>
     </div>`;
+  showSightings(h);
   const actions = panel.querySelector(".actions");
   if (h.image_id) {
     const how = document.createElement("a");
-    how.className = "btn btn-small btn-ink";
+    how.className = "btn btn-small btn-primary";
     how.href = `/frames/${h.image_id}`;
     how.textContent = "See how it was found";
     actions.appendChild(how);
@@ -615,6 +648,27 @@ function renderHazardDetail(panel, h) {
   sel.onchange = () => sel.value && regrade(h, sel.value);
   actions.appendChild(sel);
   if (h.image_id) actions.appendChild(actionButton("Show photo", () => select("frame", h.image_id)));
+}
+
+async function showSightings(h) {
+  // every photo this hazard was seen in, as links to those photos
+  if ((h.observations || 1) < 2) return;
+  let detail;
+  try { detail = await api(`/hazards/${h.id}`); } catch (_) { return; }
+  const el = $("sightings");
+  if (!el || state.selected?.type !== "hazard" || state.selected.id !== h.id) return;
+  const ids = [...new Set((detail.sightings || []).map((s) => s.image_id))];
+  if (ids.length < 2) return;
+  el.textContent = "";
+  for (const id of ids) {
+    const index = state.images.findIndex((i) => i.id === id);
+    if (index < 0) continue;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = `Photo ${index + 1}`;
+    b.onclick = () => select("frame", id);
+    el.appendChild(b);
+  }
 }
 
 function renderFrameDetail(panel, img) {
@@ -631,15 +685,15 @@ function renderFrameDetail(panel, img) {
       <h3>Photo ${index}</h3>
       ${img.skipped_reason ? `<p class="flag">Set aside because it is ${esc(img.skipped_reason)}. It is kept as a record but not checked for damage.</p>` : ""}
       <dl class="facts">
-        <dt>Taken</dt><dd>${esc(when)}</dd>
-        <dt>Drone at</dt><dd>${pos}${gpsNote}</dd>
-        <dt>Height</dt><dd>${img.altitude_m != null ? img.altitude_m.toFixed(1) + " m above the road" : "unknown"}</dd>
-        <dt>Defects</dt><dd>${img.defect_count}</dd>
-        <dt>Image</dt><dd>${img.width} &times; ${img.height}, sharpness ${q.sharpness ?? "?"}, brightness ${q.brightness ?? "?"}</dd>
-        <dt>Analysis</dt><dd>${img.processing_ms != null ? Math.round(img.processing_ms) + " ms" : "skipped"} with ${esc(img.detector || "")}</dd>
+        <div><dt>Taken</dt><dd>${esc(when)}</dd></div>
+        <div><dt>Drone at</dt><dd>${pos}${gpsNote}</dd></div>
+        <div><dt>Height</dt><dd>${img.altitude_m != null ? img.altitude_m.toFixed(1) + " m above the road" : "unknown"}</dd></div>
+        <div><dt>Defects</dt><dd>${img.defect_count}</dd></div>
+        <div><dt>Image</dt><dd>${img.width} &times; ${img.height}, sharpness ${q.sharpness ?? "?"}</dd></div>
+        <div><dt>Analysis</dt><dd>${img.processing_ms != null ? Math.round(img.processing_ms) + " ms" : "skipped"} with ${esc(img.detector || "")}</dd></div>
       </dl>
       <div class="actions">
-        <a class="btn btn-small btn-ink" href="/frames/${img.id}">See every step</a>
+        <a class="btn btn-small btn-primary" href="/frames/${img.id}">See every step</a>
         <a class="btn btn-small" href="/images/${img.id}/file?variant=original" target="_blank" rel="noopener">Original photo</a>
       </div>
     </div>`;

@@ -7,7 +7,7 @@
 
 const SEVERITY = {
   order: ["high", "moderate", "low", "uncertain"],
-  colors: { high: "#c62d26", moderate: "#dd6b14", low: "#3d7c52", uncertain: "#868c92" },
+  colors: { high: "#ff3b30", moderate: "#ff9500", low: "#34c759", uncertain: "#8e8e93" },
   names: { high: "High", moderate: "Moderate", low: "Low", uncertain: "Uncertain" },
   meaning: {
     high: "repair soon",
@@ -16,10 +16,10 @@ const SEVERITY = {
     uncertain: "size could not be measured",
   },
   shapes: {
-    // the inner white line is what makes a small red octagon read as a stop sign
+    // the exclamation mark is what tells a small red octagon from a green circle
     high: '<polygon points="6.2,1 13.8,1 19,6.2 19,13.8 13.8,19 6.2,19 1,13.8 1,6.2"/>' +
-          '<polygon points="7.1,3.2 12.9,3.2 16.8,7.1 16.8,12.9 12.9,16.8 7.1,16.8 3.2,12.9 3.2,7.1" ' +
-          'fill="none" stroke="#fff" stroke-width="1.3"/>',
+          '<rect x="8.9" y="4.4" width="2.2" height="7.4" rx="1.1" fill="#fff" stroke="none"/>' +
+          '<circle cx="10" cy="14.7" r="1.35" fill="#fff" stroke="none"/>',
     moderate: '<polygon points="10,0.6 19.4,10 10,19.4 0.6,10"/>',
     low: '<circle cx="10" cy="10" r="8.7"/>',
     uncertain: '<circle cx="10" cy="10" r="8" stroke-dasharray="3.3 2.3"/>',
@@ -29,7 +29,7 @@ const SEVERITY = {
   glyph(level, { size = 14, outline = "none", width = 1.6, cls = "glyph" } = {}) {
     const lvl = this.shapes[level] ? level : "uncertain";
     const unsure = lvl === "uncertain";
-    const fill = unsure ? "#eceeea" : this.colors[lvl];
+    const fill = unsure ? "#f2f2f7" : this.colors[lvl];
     const stroke = unsure ? this.colors.uncertain : outline;
     return `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 20 20" aria-hidden="true" ` +
            `fill="${fill}" stroke="${stroke}" stroke-width="${unsure ? 2.2 : width}">${this.shapes[lvl]}</svg>`;

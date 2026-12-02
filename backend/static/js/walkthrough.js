@@ -179,7 +179,7 @@ function buildSteps(d) {
     body: [`<div id="mini-map" class="mini-map" aria-label="Where this photo and its defects are"></div>`,
       `<div class="explain"><p>The defect's position in the picture becomes a distance from the drone on the
        ground, using the altitude and camera angle. That distance is turned by the drone's heading and added to
-       its GPS position, so the pin marks the defect, not the drone.</p><p>The yellow outline is the patch of road
+       its GPS position, so the pin marks the defect, not the drone.</p><p>The blue outline is the patch of road
        this photo covers. The white dot is the drone.</p>${facts(mapRows)}</div>`],
   });
 
@@ -252,20 +252,20 @@ function drawMap(d) {
   BASEMAP.addTo(map, 22);
   const pts = [d.aircraft];
   if (d.footprint) {
-    L.polygon(d.footprint, { color: "#1e2225", weight: 6, opacity: 0.45, fill: false }).addTo(map);
-    L.polygon(d.footprint, { color: "#f2c230", weight: 3, dashArray: "10 8", fillColor: "#f2c230", fillOpacity: 0.08 }).addTo(map);
+    L.polygon(d.footprint, { color: "#ffffff", weight: 6, opacity: 0.9, fill: false }).addTo(map);
+    L.polygon(d.footprint, { color: "#0071e3", weight: 2.5, fillColor: "#0071e3", fillOpacity: 0.08 }).addTo(map);
     pts.push(...d.footprint);
   }
   for (const x of d.defects) {
     if (x.location.latitude == null) continue;
     const p = [x.location.latitude, x.location.longitude];
-    L.polyline([d.aircraft, p], { color: "#1e2225", weight: 2, dashArray: "4 4" }).addTo(map);
+    L.polyline([d.aircraft, p], { color: "#1d1d1f", weight: 1.5, dashArray: "4 4" }).addTo(map);
     L.marker(p, { icon: L.divIcon({ className: "hz-icon", iconSize: [22, 22], iconAnchor: [11, 11],
                                     html: SEVERITY.glyph(x.severity.level, { size: 22, outline: "#fff", width: 2 }) }) })
       .bindTooltip(`${titleCase(x.category)}, ${x.severity.level}`).addTo(map);
     pts.push(p);
   }
-  L.circleMarker(d.aircraft, { radius: 7, color: "#1e2225", weight: 2, fillColor: "#ffffff", fillOpacity: 1 })
+  L.circleMarker(d.aircraft, { radius: 7, color: "#0071e3", weight: 3, fillColor: "#ffffff", fillOpacity: 1 })
     .bindTooltip("Drone position").addTo(map);
   map.fitBounds(L.latLngBounds(pts).pad(0.3), { maxZoom: 21 });
 }

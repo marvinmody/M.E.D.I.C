@@ -6,7 +6,7 @@
 <title>MEDIC road inspection</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
       integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
@@ -29,7 +29,7 @@
 <div class="layout">
   <aside class="rail" aria-label="Inspections">
     <div class="rail-start">
-      <button id="demo-btn" class="btn btn-paint btn-wide" type="button">Fly demo mission</button>
+      <button id="demo-btn" class="btn btn-primary btn-large btn-wide" type="button">Fly demo mission</button>
       <p class="hint">A simulated drone flies 75 m of Hudson St. Watch each photo get checked, measured and mapped.</p>
     </div>
 
@@ -43,6 +43,12 @@
 
     <h2 class="rail-title">Inspections</h2>
     <ul id="inspection-list" class="inspection-list"></ul>
+
+    <section class="db" aria-labelledby="db-title">
+      <h2 id="db-title">Database</h2>
+      <dl id="db-stats"></dl>
+      <p class="hint">Hazards you confirm become training labels for the next model.</p>
+    </section>
   </aside>
 
   <main class="main" id="main">
@@ -54,7 +60,7 @@
         <li><b>Repair.</b> You get a worst-first list to hand to a road crew.</li>
       </ol>
       <p>Fly the demo mission to watch it happen, or create an inspection and upload your own road photos.</p>
-      <div><button class="btn btn-paint" type="button" data-demo>Fly demo mission</button></div>
+      <div><button class="btn btn-primary btn-large" type="button" data-demo>Fly demo mission</button></div>
     </section>
 
     <section id="inspection" hidden>
@@ -71,20 +77,13 @@
       </header>
       <p id="insp-sentence" class="sentence"></p>
 
-      <section class="process" aria-labelledby="process-title">
+      <section class="process card" aria-labelledby="process-title">
         <div class="process-head">
-          <h2 id="process-title">What the system did with these photos</h2>
+          <h2 id="process-title">What happened to the photos</h2>
           <p id="mission-label" class="mission-label" aria-live="polite"></p>
         </div>
         <ol id="stops" class="stops"></ol>
-        <div class="road" aria-hidden="true">
-          <svg id="drone" class="drone" viewBox="0 0 32 32" hidden>
-            <path d="M9 9 23 23M23 9 9 23" stroke="#1e2225" stroke-width="3.4" stroke-linecap="round"/>
-            <circle cx="8" cy="8" r="5.2"/><circle cx="24" cy="8" r="5.2"/>
-            <circle cx="8" cy="24" r="5.2"/><circle cx="24" cy="24" r="5.2"/>
-            <rect x="12" y="12" width="8" height="8" rx="2" fill="#1e2225"/>
-          </svg>
-        </div>
+        <div class="progress" aria-hidden="true"><div id="progress-fill" class="progress-fill"></div></div>
       </section>
 
       <div class="workspace">
@@ -92,7 +91,7 @@
           <div id="map" class="map" aria-label="Map of the drone's path and the hazards it found"></div>
           <p id="map-note" class="map-note" hidden></p>
         </div>
-        <section id="detail" class="detail" aria-live="polite"></section>
+        <section id="detail" class="detail card" aria-live="polite"></section>
       </div>
 
       <section class="block">
@@ -125,7 +124,7 @@
           <h2>Add road photos</h2>
           <p class="muted">Each photo is analyzed as soon as it arrives. Photos taken straight down from a known height can be measured.</p>
         </div>
-        <form id="upload-form" class="upload">
+        <form id="upload-form" class="upload card">
           <label id="drop" class="drop" for="files">
             <input id="files" type="file" accept="image/*" multiple>
             <span id="drop-text">Drop JPEG or PNG photos here, or choose files</span>
@@ -142,7 +141,7 @@
             <p class="hint">Without a height the system can't tell how big a defect is, so its severity is marked uncertain.</p>
           </details>
           <div class="upload-actions">
-            <button class="btn btn-ink" type="submit" id="upload-btn" disabled>Upload and analyze</button>
+            <button class="btn btn-primary" type="submit" id="upload-btn" disabled>Upload and analyze</button>
             <span id="upload-status" class="muted" aria-live="polite"></span>
           </div>
         </form>
