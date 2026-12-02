@@ -78,9 +78,11 @@ background, so a dropped connection never loses anything.
 - Both sides can be compared by checksum to prove nothing was changed on the way
 
 **Dashboard**
+- The pipeline as five numbered steps, each with a chart of how its count built up over the flight, photo by photo
 - A map of the flight and the hazards, a repair list sorted worst first, and the photos
 - A step by step view of how any photo was processed
 - Printable report, GeoJSON and KML exports
+- A light gray and a dark graphite theme. It follows the system setting, and the button in the top bar switches it
 
 ## What is real and what is simulated
 
