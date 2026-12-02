@@ -224,6 +224,15 @@ def test_dashboard_page_served(client):
     assert client.get("/static/js/severity.js").status_code == 200
 
 
+def test_inspections_say_whether_they_are_a_demo_flight_or_photos(client):
+    iid = make_inspection(client)
+    demo = client.post("/missions/demo", json={"seed": 5}).get_json()["inspection_id"]
+    kinds = {i["id"]: i["kind"] for i in client.get("/inspections").get_json()}
+    assert kinds[iid] == "photos" and kinds[demo] == "demo"
+    assert client.get(f"/inspections/{iid}").get_json()["kind"] == "photos"
+    assert client.get(f"/inspections/{demo}").get_json()["kind"] == "demo"
+
+
 def test_inspection_list_counts_high_severity(client):
     iid = make_inspection(client)
     for severity in ("high", "high", "low"):

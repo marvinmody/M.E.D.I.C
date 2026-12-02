@@ -16,7 +16,7 @@ import uuid
 import cv2
 from flask import Blueprint, current_app, jsonify, request
 
-from backend.api import ApiError, db, require_key
+from backend.api import DEMO_NOTE, ApiError, db, require_key
 from backend.database import connect
 from backend.ingest import ingest_frame
 from medic.simulation import MissionSimulator, compare_with_truth
@@ -65,7 +65,7 @@ def start_demo_mission():
 
     with db() as conn:
         cur = conn.execute("INSERT INTO inspections (location, notes, uuid) VALUES (?, ?, ?)",
-                           (location, f"Demo mission over synthetic road images, seed {seed}, analyzed with {detector}",
+                           (location, f"{DEMO_NOTE} over synthetic road images, seed {seed}, analyzed with {detector}",
                             str(uuid.uuid4())))
         inspection_id = cur.lastrowid
 

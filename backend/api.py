@@ -28,6 +28,7 @@ CATEGORIES = ("pothole", "crack", "other")
 SEVERITIES = ("low", "moderate", "high", "uncertain")
 SEVERITY_ALIASES = {"medium": "moderate"}
 INSPECTION_STATUSES = ("pending", "in_progress", "complete")
+DEMO_NOTE = "Demo mission"  # how the notes of a simulated flight start
 REVIEW_STATUSES = ("unreviewed", "needs_review", "confirmed", "dismissed")
 CROP_COLORS = {"high": (38, 45, 198), "moderate": (26, 112, 226), "low": (85, 127, 63),
                "uncertain": (150, 144, 139)}  # BGR, same as the dashboard
@@ -89,11 +90,17 @@ def normalize_severity(value) -> str:
     return value
 
 
+def with_kind(inspection: dict) -> dict:
+    """Say whether an inspection is a simulated flight ("demo") or real photos ("photos")."""
+    inspection["kind"] = "demo" if (inspection.get("notes") or "").startswith(DEMO_NOTE) else "photos"
+    return inspection
+
+
 def get_inspection(conn, inspection_id: int) -> dict:
     row = conn.execute("SELECT * FROM inspections WHERE id = ?", (inspection_id,)).fetchone()
     if row is None:
         raise ApiError("inspection not found", 404)
-    return dict(row)
+    return with_kind(dict(row))
 
 
 def inspection_summary(conn, inspection_id: int) -> dict:
@@ -199,7 +206,7 @@ def list_inspections():
                    (SELECT COUNT(*) FROM images m WHERE m.inspection_id = i.id) AS image_count
             FROM inspections i ORDER BY i.id DESC
         """).fetchall()
-    return jsonify([dict(r) for r in rows])
+    return jsonify([with_kind(dict(r)) for r in rows])
 
 
 @api.post("/inspections")
@@ -223,7 +230,7 @@ def create_inspection():
         inspection_id = cur.lastrowid
     log.info("created inspection %d (%s)", inspection_id, location)
     return jsonify({"id": inspection_id, "uuid": record_uuid, "location": location,
-                    "status": "pending"}), 201
+                    "status": "pending", "kind": "photos"}), 201
 
 
 @api.get("/inspections/<int:inspection_id>")
