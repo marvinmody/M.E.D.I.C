@@ -89,6 +89,20 @@ function fmtDate(text) {
   return d ? d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "";
 }
 
+// a short "when" for a list row: the time if it was today, then Yesterday, then the date
+function fmtWhen(text) {
+  const d = sqlTime(text);
+  if (!d) return "";
+  const now = new Date();
+  const midnight = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((midnight(now) - midnight(d)) / 86400000);
+  if (days === 0) return d.toLocaleTimeString([], { timeStyle: "short" });
+  if (days === 1) return "Yesterday";
+  const format = { month: "short", day: "numeric" };
+  if (d.getFullYear() !== now.getFullYear()) format.year = "numeric";
+  return d.toLocaleDateString([], format);
+}
+
 function fmtSize(m) {
   if (m === null || m === undefined) return "not measured";
   return m < 1 ? `${Math.round(m * 100)} cm` : `${m.toFixed(2)} m`;
@@ -261,32 +275,55 @@ async function pollMission() {
 
 // ---------------------------------------------------------- rendering
 
+// one row of the list: name and when on the first line, what came of it on the second
+function inspectionRow(insp) {
+  const li = document.createElement("li");
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.setAttribute("aria-current", String(insp.id === state.currentId));
+  const flying = state.mission && state.mission.inspection_id === insp.id && isLive(state.mission);
+  const analyzing = state.upload && state.upload.inspection_id === insp.id;
+  // the heading over the demo flights already says what they are
+  const name = insp.kind === "demo" ? insp.location.replace(/\s*\(simulated\)\s*$/i, "") : insp.location;
+  const photos = insp.image_count || 0;
+  const sub = flying ? '<span class="live">Flying now</span>'
+    : analyzing ? '<span class="live">Analyzing now</span>'
+    : !photos ? "No photos yet"
+    : `${plural(insp.hazard_count, "hazard")} in ${plural(photos, "photo")}`;
+  const tally = insp.high_count
+    ? `${SEVERITY.glyph("high", { size: 13 })}${insp.high_count}<span class="sr-only"> high severity</span>`
+    : "";
+  btn.title = `${insp.location}, ${fmtDate(insp.inspected_at)}`;
+  btn.innerHTML = `<span class="loc">${esc(name)}</span><span class="when">${esc(fmtWhen(insp.inspected_at))}</span>
+    <span class="sub">${sub}</span><span class="tally">${tally}</span>`;
+  btn.onclick = () => selectInspection(insp.id);
+  li.appendChild(btn);
+  return li;
+}
+
+// Photos people added come first and stay apart from the demo flights, so
+// real work is never mixed up with the simulation.
 function renderInspectionList() {
-  const ul = $("inspection-list");
-  ul.innerHTML = "";
-  if (!state.inspections.length) {
-    ul.innerHTML = '<li class="none">None yet.</li>';
-    return;
-  }
-  for (const insp of state.inspections) {
-    const li = document.createElement("li");
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.setAttribute("aria-current", String(insp.id === state.currentId));
-    const flying = state.mission && state.mission.inspection_id === insp.id && isLive(state.mission);
-    const analyzing = state.upload && state.upload.inspection_id === insp.id;
-    const sub = flying ? '<span class="live">Flying now</span>'
-      : analyzing ? '<span class="live">Analyzing now</span>'
-      : `${esc(fmtDate(insp.inspected_at))}, ${plural(insp.image_count || 0, "photo")}`;
-    const tally = insp.high_count
-      ? `${SEVERITY.glyph("high", { size: 13 })}${insp.high_count}<span class="sr-only"> high severity</span>`
-      : "";
-    btn.innerHTML = `<span class="loc">${esc(insp.location)}</span>
-      <span class="tally" title="${plural(insp.hazard_count, "hazard")}${insp.high_count ? `, ${insp.high_count} high severity` : ""}">${tally}</span>
-      <span class="sub">${sub}, ${plural(insp.hazard_count, "hazard")}</span>`;
-    btn.onclick = () => selectInspection(insp.id);
-    li.appendChild(btn);
-    ul.appendChild(li);
+  const box = $("inspection-list");
+  box.innerHTML = "";
+  const groups = [
+    { title: "Your photos", rows: state.inspections.filter((i) => i.kind !== "demo"),
+      none: "None yet. Photos you add are listed here." },
+    { title: "Demo flights", rows: state.inspections.filter((i) => i.kind === "demo"), none: "" },
+  ];
+  for (const group of groups) {
+    if (!group.rows.length && !group.none) continue;
+    const section = document.createElement("section");
+    section.innerHTML = `<h2 class="rail-title">${group.title}</h2>`;
+    if (group.rows.length) {
+      const ul = document.createElement("ul");
+      ul.className = "inspection-list";
+      group.rows.forEach((insp) => ul.appendChild(inspectionRow(insp)));
+      section.appendChild(ul);
+    } else {
+      section.insertAdjacentHTML("beforeend", `<p class="none">${group.none}</p>`);
+    }
+    box.appendChild(section);
   }
 }
 
