@@ -516,7 +516,8 @@ input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); out
 }
 .mark.crack { --box: var(--box-crack); }
 .mark.review { --box: var(--box-review); border-style: dashed; }
-.mark:hover { background: color-mix(in srgb, var(--box) 16%, transparent); }
+.mark:hover, .mark.is-hot { background: color-mix(in srgb, var(--box) 16%, transparent); }
+.mark.is-hot { border-width: 3px; }
 .mark:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
 /* the selected one is lit and the rest of the photo steps back */
 .mark.is-picked { z-index: 1; border-width: 3px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.38); }
@@ -543,10 +544,31 @@ input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); out
 .mark.tag-in.tag-right .mark-tag { right: 3px; }
 /* with one selected, the others keep their outline and name themselves on hover */
 .stage.has-pick .mark:not(.is-picked):not(:hover):not(:focus-visible) .mark-tag { display: none; }
-.map-key .box { width: 13px; height: 10px; border: 2px solid; border-radius: 2px; }
-.map-key .box.pothole { border-color: var(--box-pothole); }
-.map-key .box.crack { border-color: var(--box-crack); }
-.map-key .box.review { border: 2px dashed var(--box-review); }
+.box { width: 13px; height: 10px; flex-shrink: 0; border: 2px solid; border-radius: 2px; }
+.box.pothole { border-color: var(--box-pothole); }
+.box.crack { border-color: var(--box-crack); }
+.box.review { border: 2px dashed var(--box-review); }
+/* next to the large photo: what was found in it */
+.found { border-bottom: 1px solid var(--hairline-soft); }
+.found-pick {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.3rem 0.9rem;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.found-pick:hover { background: var(--fill); }
+.found-pick:focus-visible { outline-offset: -3px; }
+.found-pick .t { font-weight: 500; white-space: nowrap; }
+.found-pick .row-sub { overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; }
+.found-pick .row-value { margin-left: auto; min-width: 0; }
 
 /* path colors live here, not in the script, so they follow the theme */
 .route-casing { stroke: var(--route-casing); }

@@ -1241,17 +1241,32 @@ function renderFrameDetail(head, panel, img) {
   const gpsNote = img.location_quality === "stale"
     ? ` <span class="flag">(reading ${Math.round(img.telemetry_delta_ms)} ms old)</span>` : "";
   const when = img.captured_at ? new Date(img.captured_at * 1000).toLocaleTimeString() : "not recorded";
+  const shownLarge = !$("view-panel").hidden;
+  const marks = viewerMarks(img);
+  const dismissed = (img.detections || []).length - marks.length;
   head.innerHTML = `<div><h2>Photo ${index}</h2><p>${img.skipped_reason
     ? `Set aside because it is ${esc(img.skipped_reason)}. Kept on record but not checked for damage`
+    : shownLarge ? `${plural(marks.length, "defect")} in it${dismissed > 0 ? `, ${dismissed} dismissed` : ""}`
     : `${plural(img.defect_count, "defect")} spotted in it`}</p></div>`;
-  const shownLarge = !$("view-panel").hidden;
+  // Next to the large photo: what was found in it, one row each. A row opens
+  // its defect, and pointing at a row shows which outline it is.
+  const found = !shownLarge || !marks.length ? "" : `<ul class="rows found">${marks.map((d) => {
+    const unsure = d.detection_status === "review";
+    const note = d.review_status === "confirmed" ? "confirmed" : unsure ? "detector was unsure" : "";
+    return `<li><button type="button" class="found-pick" data-detection="${d.id}" data-hazard="${d.hazard_id}">
+      <span class="box ${d.category === "crack" ? "crack" : "pothole"}${unsure ? " review" : ""}"></span>
+      <span class="t">${esc(titleCase(d.category))} #${d.hazard_id}</span>
+      ${note ? `<span class="row-sub${unsure && note !== "confirmed" ? " flag" : ""}">${note}</span>` : ""}
+      <span class="row-value">${d.confidence != null ? Math.round(d.confidence * 100) + "%" : ""}</span></button></li>`;
+  }).join("")}</ul>`;
   panel.innerHTML = `
-    ${shownLarge ? "" : `<div class="detail-media"><img class="frame-img" src="/images/${img.id}/file?variant=annotated" alt="Photo ${index} with detections outlined" title="Open full size"></div>`}
+    ${shownLarge ? found : `<div class="detail-media"><img class="frame-img" src="/images/${img.id}/file?variant=annotated" alt="Photo ${index} with detections outlined" title="Open full size"></div>`}
     <dl class="facts">
+      ${shownLarge && img.original_name ? `<div><dt>File</dt><dd>${esc(img.original_name)}</dd></div>` : ""}
       <div><dt>Taken</dt><dd>${esc(when)}</dd></div>
-      <div><dt>Drone at</dt><dd>${pos}${gpsNote}</dd></div>
+      ${shownLarge ? "" : `<div><dt>Drone at</dt><dd>${pos}${gpsNote}</dd></div>
       <div><dt>Height</dt><dd>${img.altitude_m != null ? img.altitude_m.toFixed(1) + " m above the road" : "unknown"}</dd></div>
-      <div><dt>Defects</dt><dd>${img.defect_count}</dd></div>
+      <div><dt>Defects</dt><dd>${img.defect_count}</dd></div>`}
       <div><dt>Image</dt><dd>${img.width} &times; ${img.height}, sharpness ${q.sharpness ?? "?"}</dd></div>
       <div><dt>Analysis</dt><dd>${img.processing_ms != null ? Math.round(img.processing_ms) + " ms" : "skipped"} with ${esc(img.detector || "")}</dd></div>
     </dl>
@@ -1261,6 +1276,12 @@ function renderFrameDetail(head, panel, img) {
     </div>`;
   const small = panel.querySelector(".frame-img");
   if (small) small.onclick = () => window.open(`/images/${img.id}/file?variant=annotated`, "_blank", "noopener");
+  panel.querySelectorAll(".found-pick").forEach((row) => {
+    const mark = () => document.querySelector(`#viewer .mark[data-detection="${row.dataset.detection}"]`);
+    row.onclick = () => select("hazard", Number(row.dataset.hazard), { image: img.id });
+    row.onmouseenter = row.onfocus = () => mark()?.classList.add("is-hot");
+    row.onmouseleave = row.onblur = () => mark()?.classList.remove("is-hot");
+  });
 }
 
 // ------------------------------------------------------------ actions
