@@ -6,14 +6,22 @@
 RDD2022 (Arya et al., University of Tokyo, CC BY-SA 4.0) has about 38,000
 labeled street photos from six countries, with longitudinal, transverse and
 alligator cracks and potholes. It also has a China_Drone subset shot from a
-drone looking down, which is the closest public match to our camera. We use
-the YOLO export at huggingface.co/datasets/dronefreak/RDD2022. Norway is
-skipped by default because its photos are about 1 MB each and make up
+drone looking down, which is the closest public match to our camera. Norway
+is skipped by default because its photos are about 1 MB each and make up
 80 % of the download.
+
+The photos and the train/valid/test split come from the YOLO export at
+huggingface.co/datasets/dronefreak/RDD2022. The labels do not. That export
+calls its fourth class "pothole", but the boxes in it are worn lane lines,
+manhole covers and repair patches, and the real potholes are left out. So
+the labels are read from the official annotation files (D00, D10, D20, D40).
+Those sit in a 13 GB archive on figshare, and only the small annotation
+files are read out of it, not the photos around them.
 
 Output in data/rdd2022/ (gitignored):
     images/{train,valid,test}/   photos
     labels/{train,valid,test}/   YOLO labels, 4 classes
+    official_xml/<country>/      the official annotation files
     data.yaml                    for scripts/train_yolo.py
     test_annotations.json        test split in evaluate.py format, crack types merged
     manifest.csv                 every image with its country, split and license
@@ -25,11 +33,14 @@ from __future__ import annotations
 
 import argparse
 import csv
+import io
 import json
 import random
 import re
 import sys
 import time
+import xml.etree.ElementTree as ET
+import zipfile
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -44,14 +55,20 @@ REPO = "dronefreak/RDD2022"
 API = f"https://huggingface.co/api/datasets/{REPO}/tree/main/"
 FILES = f"https://huggingface.co/datasets/{REPO}/resolve/main/"
 SHARDS = {"train": 9, "valid": 2, "test": 2}
+OFFICIAL_ZIP = "https://ndownloader.figshare.com/files/38030910"  # figshare article 21431547
 NAMES = ["longitudinal_crack", "transverse_crack", "alligator_crack", "pothole"]
+# Official damage codes we keep. Everything else (D43 and D44 worn markings,
+# D50 manhole covers, Repair, construction joints) is not a crack or pothole.
+CODES = {"D00": "longitudinal_crack", "D10": "transverse_crack",
+         "D20": "alligator_crack", "D40": "pothole"}
 MEDIC_CLASS = {"longitudinal_crack": "crack", "transverse_crack": "crack",
                "alligator_crack": "crack", "pothole": "pothole"}
 ATTRIBUTION = """RDD2022: A multi-national image dataset for automatic Road Damage Detection.
 Deeksha Arya, Hiroya Maeda, Sanjay Kumar Ghosh, Durga Toshniwal, Yoshihide Sekimoto.
 arXiv:2209.08538, 2022. https://github.com/sekilab/RoadDamageDetector
 License: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0).
-Downloaded from the YOLO export at https://huggingface.co/datasets/dronefreak/RDD2022
+Photos and split from the YOLO export at https://huggingface.co/datasets/dronefreak/RDD2022
+Labels from the official annotation files at https://doi.org/10.6084/m9.figshare.21431547
 Models trained on this data should credit the authors above.
 """
 
@@ -85,17 +102,105 @@ def list_images(session, split: str):
     return out
 
 
-def load_metadata(session, split: str) -> dict:
-    """file name -> objects ({"bbox": [[x, y, w, h], ...], "category": [...]})."""
-    meta = {}
-    for s in range(SHARDS[split]):
-        r = session.get(FILES + f"data/images/{split}/shard_{s:03d}/metadata.jsonl", timeout=120)
-        r.raise_for_status()
-        for line in r.text.splitlines():
-            if line.strip():
-                row = json.loads(line)
-                meta[row["file_name"]] = row.get("objects") or {"bbox": [], "category": []}
-    return meta
+class RemoteFile(io.RawIOBase):
+    """Part of a file on a web server, fetched in blocks as zipfile asks for them."""
+
+    def __init__(self, session, url: str, start: int = 0, size: int | None = None,
+                 block: int = 1 << 20):
+        self.session, self.url, self.start, self.block = session, url, start, block
+        if size is None:
+            size = int(self._get(0, 0).headers["Content-Range"].rsplit("/", 1)[1])
+        self.size, self.pos, self.blocks = size, 0, {}
+
+    def _get(self, first: int, last: int):
+        for attempt in range(6):
+            try:
+                r = self.session.get(self.url, headers={"Range": f"bytes={first}-{last}"}, timeout=120)
+                if r.status_code == 206:
+                    return r
+            except requests.RequestException:
+                pass
+            time.sleep(2 ** attempt)
+        raise RuntimeError(f"could not read bytes {first}-{last} of {self.url}")
+
+    def readable(self) -> bool:
+        return True
+
+    def seekable(self) -> bool:
+        return True
+
+    def tell(self) -> int:
+        return self.pos
+
+    def seek(self, offset: int, whence: int = 0) -> int:
+        self.pos = offset + (0, self.pos, self.size)[whence]
+        return self.pos
+
+    def read(self, n: int = -1) -> bytes:
+        if n < 0 or self.pos + n > self.size:
+            n = max(0, self.size - self.pos)
+        parts = []
+        while n > 0:
+            index, offset = divmod(self.pos, self.block)
+            if index not in self.blocks:
+                first = self.start + index * self.block
+                last = min(self.start + self.size, first + self.block) - 1
+                if len(self.blocks) >= 24:
+                    self.blocks.pop(next(iter(self.blocks)))
+                self.blocks[index] = self._get(first, last).content
+            piece = self.blocks[index][offset:offset + n]
+            if not piece:
+                break
+            parts.append(piece)
+            self.pos += len(piece)
+            n -= len(piece)
+        return b"".join(parts)
+
+    def readinto(self, buffer) -> int:
+        data = self.read(len(buffer))
+        buffer[:len(data)] = data
+        return len(data)
+
+
+def fetch_annotations(session, xml_root: Path, countries) -> None:
+    """Copy the official annotation files of these countries to xml_root/<country>/.
+
+    The official archive is one zip that holds a stored (not compressed) zip
+    per country. That lets us open a country's zip in place over HTTP and
+    read only its annotation files, a few MB instead of the whole archive.
+    """
+    archive = RemoteFile(session, OFFICIAL_ZIP)
+    inner = {i.filename: i for i in zipfile.ZipFile(archive).infolist()}
+    for country in sorted(countries):
+        info = inner.get(f"RDD2022/{country}.zip")
+        if info is None or info.compress_type != zipfile.ZIP_STORED:
+            raise RuntimeError(f"no readable {country}.zip in the official archive")
+        archive.seek(info.header_offset)
+        head = archive.read(30)  # local file header, then name and extra field, then the data
+        start = info.header_offset + 30 + int.from_bytes(head[26:28], "little") \
+            + int.from_bytes(head[28:30], "little")
+        country_zip = zipfile.ZipFile(RemoteFile(session, OFFICIAL_ZIP, start, info.file_size))
+        entries = sorted((i for i in country_zip.infolist() if i.filename.endswith(".xml")),
+                         key=lambda i: i.header_offset)
+        target = xml_root / country
+        target.mkdir(parents=True, exist_ok=True)
+        for entry in entries:
+            (target / Path(entry.filename).name).write_bytes(country_zip.read(entry))
+        print(f"  {country}: {len(entries)} annotation files", flush=True)
+
+
+def read_annotation(path: Path) -> list[tuple[str, float, float, float, float]]:
+    """(damage code, x1, y1, x2, y2) in pixels for every box in an annotation file."""
+    raw = path.read_bytes()
+    if b"<!DOCTYPE" in raw or b"<!ENTITY" in raw:
+        raise ValueError(f"{path} is not a plain annotation file")
+    boxes = []
+    for obj in ET.fromstring(raw).iter("object"):
+        box = obj.find("bndbox")
+        xs = sorted(float(box.findtext(k)) for k in ("xmin", "xmax"))
+        ys = sorted(float(box.findtext(k)) for k in ("ymin", "ymax"))
+        boxes.append((obj.findtext("name", "").strip(), xs[0], ys[0], xs[1], ys[1]))
+    return boxes
 
 
 def download(session, remote: str, target: Path, size: int) -> bool:
@@ -131,8 +236,10 @@ def main() -> None:
     out = Path(args.out)
     session = requests.Session()
     session.headers["User-Agent"] = "medic-dataset-prep/0.1"
+    xml_root = out / "official_xml"
     manifest = []
     totals = Counter()
+    left_out = Counter()
 
     for split in SHARDS:
         files = list_images(session, split)
@@ -141,7 +248,11 @@ def main() -> None:
                  and country_of(Path(p).name) not in (args.exclude or [])]
         if args.limit and len(files) > args.limit:
             files = random.Random(args.seed).sample(files, args.limit)
-        meta = load_metadata(session, split)
+        missing = {country_of(Path(p).name) for p, _ in files
+                   if not (xml_root / country_of(Path(p).name) / (Path(p).stem + ".xml")).is_file()}
+        if missing:
+            print(f"{split}: reading official annotations for {', '.join(sorted(missing))}")
+            fetch_annotations(session, xml_root, missing)
         img_dir, lbl_dir = out / "images" / split, out / "labels" / split
         img_dir.mkdir(parents=True, exist_ok=True)
         lbl_dir.mkdir(parents=True, exist_ok=True)
@@ -159,14 +270,19 @@ def main() -> None:
         test_records = []
         for remote, _ in sorted(files):
             name = Path(remote).name
+            country = country_of(name)
             w, h = image_size(img_dir / name)
-            objs = meta.get(name, {"bbox": [], "category": []})
+            xml = xml_root / country / name.replace(".jpg", ".xml")
+            if not xml.is_file():  # an unlabeled photo must not turn into a defect-free one
+                raise RuntimeError(f"no official annotation for {name}")
             lines, objects = [], []
-            for (x, y, bw, bh), cat in zip(objs["bbox"], objs["category"]):
-                if cat not in NAMES or bw <= 0 or bh <= 0:
+            for code, x1, y1, x2, y2 in read_annotation(xml):
+                cat = CODES.get(code)
+                if cat is None:
+                    left_out[code] += 1
                     continue
-                x1, y1 = max(0.0, x), max(0.0, y)
-                x2, y2 = min(float(w), x + bw), min(float(h), y + bh)
+                x1, y1 = max(0.0, x1), max(0.0, y1)
+                x2, y2 = min(float(w), x2), min(float(h), y2)
                 if x2 <= x1 or y2 <= y1:
                     continue
                 lines.append(f"{NAMES.index(cat)} {(x1 + x2) / 2 / w:.6f} {(y1 + y2) / 2 / h:.6f} "
@@ -176,7 +292,6 @@ def main() -> None:
                                 "length_px": round(max(x2 - x1, y2 - y1), 1)})
                 totals[f"{split}:{cat}"] += 1
             (lbl_dir / name.replace(".jpg", ".txt")).write_text("\n".join(lines))
-            country = country_of(name)
             conditions = [country] + (["drone"] if country == "China_Drone" else []) + \
                          ([] if objects else ["defect_free"])
             manifest.append([f"images/{split}/{name}", f"RDD2022/{country}", "CC BY-SA 4.0", split,
@@ -204,6 +319,7 @@ def main() -> None:
     (out / "ATTRIBUTION.txt").write_text(ATTRIBUTION)
 
     print("boxes:", dict(sorted(totals.items())))
+    print("left out, not a crack or pothole:", dict(sorted(left_out.items())))
     print(f"ready: {out / 'data.yaml'}")
 
 
