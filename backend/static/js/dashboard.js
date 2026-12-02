@@ -118,6 +118,10 @@ function plural(n, word, many) { return `${n} ${n === 1 ? word : (many || word +
 
 function isLive(m) { return m && !["complete", "failed"].includes(m.state); }
 
+// Kept for a person to check: the detector was unsure and nobody has confirmed it yet.
+// Works for a hazard and for one box in a photo, both carry the same two fields.
+function awaitsCheck(x) { return x.detection_status === "review" && x.review_status !== "confirmed"; }
+
 // -------------------------------------------------------------- data
 
 async function loadHealth() {
@@ -365,7 +369,7 @@ function renderInspection() {
   } else if (s.hazards && !state.mapped && (s.by_severity.uncertain || 0) === s.hazards) {
     // real photos with no GPS or height: say what was found, and why nothing is graded
     const inPhotos = state.images.filter((i) => i.defect_count > 0).length;
-    const unsure = state.hazards.filter((h) => h.detection_status === "review").length;
+    const unsure = state.hazards.filter(awaitsCheck).length;
     sentence = `${plural(s.hazards, "hazard")} found in ${plural(inPhotos, "photo")}.` +
       (unsure ? ` The detector was unsure about ${unsure} of them, so ${unsure === 1 ? "that one is" : "those are"} kept for a person to check.` : "") +
       " No flying height came with these photos, so sizes are unknown and nothing is graded.";
@@ -818,7 +822,7 @@ function drawMarks(stage, img, marks) {
   const area = (d) => (d.bbox[2] - d.bbox[0]) * (d.bbox[3] - d.bbox[1]);
   for (const d of [...marks].sort((p, q) => area(q) - area(p))) {
     const [x1, y1, x2, y2] = d.bbox;
-    const unsure = d.detection_status === "review";
+    const unsure = awaitsCheck(d);
     const isPicked = d.hazard_id != null && d.hazard_id === picked;
     anyPicked = anyPicked || isPicked;
     const sure = d.confidence != null ? `${Math.round(d.confidence * 100)}%` : "";
@@ -929,7 +933,7 @@ function drawThumbMarks(thumb, img) {
   for (const d of viewerMarks(img)) {
     const [x1, y1, x2, y2] = d.bbox;
     const mark = document.createElement("i");
-    mark.className = `tmark ${d.category === "crack" ? "crack" : "pothole"}` + (d.detection_status === "review" ? " review" : "");
+    mark.className = `tmark ${d.category === "crack" ? "crack" : "pothole"}` + (awaitsCheck(d) ? " review" : "");
     mark.style.left = `${(100 * (x1 / img.width - fromX)) / keepX}%`;
     mark.style.top = `${(100 * (y1 / img.height - fromY)) / keepY}%`;
     mark.style.width = `${(100 * (x2 - x1)) / img.width / keepX}%`;
@@ -1252,12 +1256,12 @@ function renderFrameDetail(head, panel, img) {
   // Next to the large photo: what was found in it, one row each. A row opens
   // its defect, and pointing at a row shows which outline it is.
   const found = !shownLarge || !marks.length ? "" : `<ul class="rows found">${marks.map((d) => {
-    const unsure = d.detection_status === "review";
+    const unsure = awaitsCheck(d);
     const note = d.review_status === "confirmed" ? "confirmed" : unsure ? "detector was unsure" : "";
     return `<li><button type="button" class="found-pick" data-detection="${d.id}" data-hazard="${d.hazard_id}">
       <span class="box ${d.category === "crack" ? "crack" : "pothole"}${unsure ? " review" : ""}"></span>
       <span class="t">${esc(titleCase(d.category))} #${d.hazard_id}</span>
-      ${note ? `<span class="row-sub${unsure && note !== "confirmed" ? " flag" : ""}">${note}</span>` : ""}
+      ${note ? `<span class="row-sub${unsure ? " flag" : ""}">${note}</span>` : ""}
       <span class="row-value">${d.confidence != null ? Math.round(d.confidence * 100) + "%" : ""}</span></button></li>`;
   }).join("")}</ul>`;
   panel.innerHTML = `
