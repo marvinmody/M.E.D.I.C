@@ -118,7 +118,8 @@ Go back to the dashboard and click the photo marked "no GPS".
 
 ## 6. Real road photos (1 minute)
 
-Click **Real road photos, RDD2022 drone test set** in the list.
+Click **Real road photos, RDD2022 drone test set** under **Your photos** in
+the sidebar. Demo flights are listed separately below it.
 
 - These are real drone photos from RDD2022, a public road damage dataset from
   the University of Tokyo. We trained a YOLO model on about 21,000 of its
@@ -128,15 +129,21 @@ Click **Real road photos, RDD2022 drone test set** in the list.
   around each pothole, blue around each crack, and dashed yellow around
   anything the model was unsure about.
 - Click the top hazard in the repair list: a real pothole, found at 92%
-  confidence. With no sizes to compare, the bars in the list show how sure
-  the model is.
+  confidence. Its outline lights up in the photo and the rest of the photo
+  dims. It works the other way too: click an outline in the photo and that
+  hazard opens on the right. With no sizes to compare, the bars in the list
+  show how sure the model is.
+- Point at the three steps across the top: Add photos, Analyze, Review. The
+  bar over Review fills as hazards are confirmed. Dismiss one and its
+  outline comes off the photo. Undo puts it back.
 - Click photo 4 and then **See every step**. Step 3 shows what the model
   actually sees, the photo scaled to 640 by 640 with gray padding.
 - Every hazard is "uncertain" because without a flying height there's no way
   to turn pixels into meters. That's what our own flights will add.
 - If there is time, do it live. Click **Inspect road photos**, choose a few
   road photos and click **Analyze**. They are checked one at a time while
-  everyone watches, and each one is saved to the database.
+  everyone watches, the bar over the Analyze step fills as they go, and each
+  one is saved to the database.
 - Be straight about the numbers. On 4,561 test photos it finds about a third
   of the labeled defects when it is confident, and about half if we count
   the ones it flags for review. When it does report something it is right 85%
