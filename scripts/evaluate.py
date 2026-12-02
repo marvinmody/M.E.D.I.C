@@ -31,7 +31,6 @@ sys.path.insert(0, str(ROOT))
 
 import cv2  # noqa: E402
 
-from medic import config  # noqa: E402
 from medic.camera import CameraModel  # noqa: E402
 from medic.detectors import load_detector  # noqa: E402
 from medic.metrics import Box, Evaluation, describe, match  # noqa: E402
@@ -201,8 +200,7 @@ def main() -> None:
         "created": datetime.now().isoformat(timespec="seconds"),
         "git_commit": git_commit(),
         "detector": detector.info(),
-        "thresholds": {"accept": config.CONFIDENCE_ACCEPT, "review": config.CONFIDENCE_REVIEW,
-                       "iou": args.iou, "include_review": args.include_review},
+        "thresholds": {**detector.thresholds(), "iou": args.iou, "include_review": args.include_review},
         "dataset": {"path": str(data), "source": source, "images": len(dataset["images"]),
                     "condition": args.condition,
                     "manifest_sha256": hashlib.sha256(manifest.read_bytes()).hexdigest()

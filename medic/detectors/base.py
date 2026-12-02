@@ -57,6 +57,14 @@ class Detector:
 
     name = "detector"
     version = "0"
+    # Confidence cut-offs for this detector. None means the defaults in
+    # medic.config. A model can carry its own, chosen on validation data.
+    accept: float | None = None
+    review: float | None = None
+
+    def thresholds(self) -> dict:
+        return {"accept": config.CONFIDENCE_ACCEPT if self.accept is None else self.accept,
+                "review": config.CONFIDENCE_REVIEW if self.review is None else self.review}
 
     def detect(self, image) -> list[Detection]:
         raise NotImplementedError

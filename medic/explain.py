@@ -47,8 +47,7 @@ def _heat(values: np.ndarray, vmax: float, base_bgr: np.ndarray) -> np.ndarray:
     return (dim * (1 - alpha) + colored * alpha).astype(np.uint8)
 
 
-def _outcome(det: Detection, final: list[Detection]) -> tuple[str, str]:
-    accept, review = config.CONFIDENCE_ACCEPT, config.CONFIDENCE_REVIEW
+def _outcome(det: Detection, final: list[Detection], accept: float, review: float) -> tuple[str, str]:
     if det.label not in config.CLASSES:
         return "dropped", "not a class MEDIC reports"
     if det.confidence < review:
@@ -71,6 +70,7 @@ class FrameExplanation:
     defects: list[dict]
     footprint: list[list[float]] | None
     aircraft: list[float] | None
+    thresholds: dict = field(default_factory=dict)
     _cache: dict = field(default_factory=dict)
 
     STAGES = ("edges", "surface", "potholes", "cracks", "decisions", "model_input")
@@ -165,16 +165,22 @@ def explain_frame(image: np.ndarray, detector, fix: Fix,
     # the DetectorManager wraps the real backend
     backend = getattr(detector, "current", detector)
     analysis = backend.analyze(image) if hasattr(backend, "analyze") else None
+    cut = backend.thresholds()
     if analysis is not None:
         raw = analysis["raw"]
+    elif hasattr(backend, "candidates"):
+        # look a little below the review cut-off so the walkthrough can show
+        # what the model saw but did not keep
+        raw = backend.candidates(image, floor=min(cut["review"], 0.15))
     else:
         raw = backend.detect(image)
 
     final = apply_confidence_policy([Detection(d.label, d.confidence, d.bbox, d.status, d.length_px,
-                                               d.width_px, d.area_px) for d in raw], w, h)
+                                               d.width_px, d.area_px) for d in raw], w, h,
+                                    cut["accept"], cut["review"])
     decisions = []
     for d in sorted(raw, key=lambda d: -d.confidence):
-        outcome, reason = _outcome(d, final)
+        outcome, reason = _outcome(d, final, cut["accept"], cut["review"])
         decisions.append({"label": d.label, "confidence": round(d.confidence, 3),
                           "bbox": [round(v, 1) for v in d.bbox], "outcome": outcome, "reason": reason})
 
@@ -228,7 +234,7 @@ def explain_frame(image: np.ndarray, detector, fix: Fix,
             footprint = corners or None
 
     info = backend.info() if hasattr(backend, "info") else {"name": "unknown"}
-    return FrameExplanation(image, info, quality, analysis, decisions, defects, footprint, aircraft)
+    return FrameExplanation(image, info, quality, analysis, decisions, defects, footprint, aircraft, cut)
 
 
 def sample_from_row(row: dict) -> TelemetrySample | None:

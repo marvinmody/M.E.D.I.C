@@ -86,3 +86,6 @@ class DetectorManager:
 
     def info(self) -> dict:
         return self.current.info()
+
+    def thresholds(self) -> dict:
+        return self.current.thresholds()

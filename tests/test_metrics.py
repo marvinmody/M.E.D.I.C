@@ -3,7 +3,7 @@
 import pytest
 
 from medic.boxes import iou
-from medic.metrics import Box, Evaluation, describe, match
+from medic.metrics import Box, Evaluation, ThresholdSweep, choose_thresholds, describe, match
 
 
 def test_iou_basics():
@@ -80,3 +80,52 @@ def test_describe_matches_hand_calculation():
     assert d["min"] == 2 and d["max"] == 9
     assert d["p95"] == pytest.approx(8.3, abs=1e-6)
     assert describe([])["mean"] is None
+
+
+# ---- choosing confidence cut-offs (SG-06)
+
+def _sweep():
+    sweep = ThresholdSweep()
+    gt = [Box("pothole", (0, 0, 10, 10)), Box("crack", (50, 50, 60, 90))]
+    # two hits at 0.9 and 0.6, one false alarm at 0.4, in a photo with two defects
+    sweep.add_image([Box("pothole", (0, 0, 10, 10), 0.9), Box("crack", (50, 50, 60, 90), 0.6),
+                     Box("pothole", (200, 200, 220, 220), 0.4)], gt)
+    # defect-free photos: one clean, one with a 0.3 false alarm
+    sweep.add_image([], [])
+    sweep.add_image([Box("crack", (5, 5, 30, 9), 0.3)], [])
+    return sweep
+
+
+def test_sweep_counts_match_hand_calculation():
+    sweep = _sweep()
+    low, mid, high = sweep.at(0.25), sweep.at(0.5), sweep.at(0.8)
+    assert low["precision"] == pytest.approx(2 / 4) and low["recall"] == 1.0
+    assert low["clean_image_fp_rate"] == 0.5
+    assert mid["precision"] == 1.0 and mid["recall"] == 1.0 and mid["clean_image_fp_rate"] == 0.0
+    assert high["recall"] == 0.5 and high["detections"] == 1
+
+
+def test_sweep_matches_evaluation_at_the_same_cutoff():
+    sweep, ev = _sweep(), Evaluation()
+    preds = [Box("pothole", (0, 0, 10, 10), 0.9), Box("crack", (50, 50, 60, 90), 0.6),
+             Box("pothole", (200, 200, 220, 220), 0.4)]
+    ev.add_image([p for p in preds if p.confidence >= 0.5],
+                 [Box("pothole", (0, 0, 10, 10)), Box("crack", (50, 50, 60, 90))])
+    assert sweep.at(0.5)["precision"] == ev.summary()["precision"]
+    assert sweep.at(0.5)["recall"] == ev.summary()["recall"]
+
+
+def test_accept_is_lowest_cutoff_inside_the_limits():
+    chosen = choose_thresholds(_sweep().rows(), min_precision=0.80, max_clean_fp=0.05)
+    assert chosen["limits_met"]
+    # 0.41 is the first cut-off above the 0.40 false alarm, everything from there up is all hits
+    assert chosen["accept"] == pytest.approx(0.41)
+    assert chosen["review"] <= chosen["accept"] - 0.05
+    assert chosen["at_accept"]["recall"] == 1.0
+
+
+def test_no_cutoff_inside_limits_is_reported():
+    sweep = ThresholdSweep()
+    sweep.add_image([Box("pothole", (200, 200, 220, 220), 0.9)], [Box("pothole", (0, 0, 10, 10))])
+    chosen = choose_thresholds(sweep.rows(), min_precision=0.80)
+    assert chosen["limits_met"] is False

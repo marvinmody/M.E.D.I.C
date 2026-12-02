@@ -12,7 +12,7 @@ import pytest
 
 from medic.detectors import (BaselineDetector, DetectorManager, ModelLoadError, YoloDetector,
                              load_detector)
-from medic.detectors.yolo import file_sha256, map_class
+from medic.detectors.yolo import file_sha256, map_class, model_thresholds
 
 
 class _Tensor:
@@ -113,3 +113,22 @@ def test_sg16_model_checksum_matches_file(tmp_path):
 def test_sg16_detector_reports_identity():
     info = BaselineDetector().info()
     assert info["name"] == "baseline-opencv" and info["version"]
+
+
+def test_sg06_model_carries_its_own_cutoffs(tmp_path):
+    weights = tmp_path / "model.pt"
+    assert model_thresholds(weights) == {}  # no record next to the weights
+    weights.with_suffix(".json").write_text('{"thresholds": {"accept": 0.42, "review": 0.27}}')
+    assert model_thresholds(weights) == {"accept": 0.42, "review": 0.27}
+    weights.with_suffix(".json").write_text('{"thresholds": {"accept": 0.2, "review": 0.6}}')
+    assert model_thresholds(weights) == {}  # review above accept makes no sense, ignored
+
+
+def test_sg06_detector_applies_its_cutoffs():
+    model = FakeYolo(xyxy=[[100, 200, 200, 300], [300, 300, 400, 400]], conf=[0.45, 0.25], cls=[0, 0])
+    det = YoloDetector("fake.pt", model=model)
+    frame = np.zeros((720, 1280, 3), np.uint8)
+    assert [d.status for d in det.detect(frame)] == ["review"]  # defaults 0.50 / 0.30
+    det.accept, det.review = 0.40, 0.20
+    assert sorted(d.status for d in det.detect(frame)) == ["accepted", "review"]
+    assert det.info()["thresholds"]["accept"] == 0.40

@@ -18,7 +18,6 @@ from flask import Blueprint, Response, current_app, jsonify, render_template
 
 from backend.api import ApiError, _image_path, _image_row, db
 from backend.database import row_to_dict
-from medic import config
 from medic.boxes import iou
 from medic.explain import explain_frame, sample_from_row
 from medic.geo import Fix, find_match
@@ -142,7 +141,7 @@ def frame_steps(image_id: int):
         "potholes": potholes,
         "cracks": cracks,
         "decisions": exp.decisions,
-        "thresholds": {"accept": config.CONFIDENCE_ACCEPT, "review": config.CONFIDENCE_REVIEW},
+        "thresholds": exp.thresholds,
         "defects": defects,
         "footprint": exp.footprint,
         "aircraft": exp.aircraft,

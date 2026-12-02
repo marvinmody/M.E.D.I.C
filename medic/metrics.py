@@ -154,3 +154,74 @@ def describe(values) -> dict:
     lo, hi = math.floor(k), math.ceil(k)
     p95 = vals[lo] + (vals[hi] - vals[lo]) * (k - lo)
     return {"n": n, "mean": mean, "min": vals[0], "max": vals[-1], "std": std, "p95": p95}
+
+
+# ---- choosing confidence cut-offs for a model
+
+
+@dataclass
+class ThresholdSweep:
+    """Collects detections scored against labels so the confidence cut-offs
+    can be chosen afterwards.
+
+    Each image is matched once at a low confidence floor. Matching is greedy
+    from the most confident box down, so whether a box is a hit does not
+    depend on boxes below it, and the counts at any higher cut-off can be
+    read off without running the detector again.
+    """
+    iou_threshold: float = 0.5
+    scored: list = field(default_factory=list)       # (confidence, is a hit)
+    clean_peaks: list = field(default_factory=list)  # top confidence in each defect-free image
+    ground_truth: int = 0
+    images: int = 0
+
+    def add_image(self, preds: list[Box], gts: list[Box]) -> None:
+        self.images += 1
+        self.ground_truth += len(gts)
+        if not gts:
+            self.clean_peaks.append(max((p.confidence for p in preds), default=0.0))
+        pairs, _, _ = match(preds, gts, self.iou_threshold, class_aware=True)
+        hits = {pi for pi, _, _ in pairs}
+        self.scored += [(p.confidence, i in hits) for i, p in enumerate(preds)]
+
+    def at(self, threshold: float) -> dict:
+        kept = [hit for conf, hit in self.scored if conf >= threshold]
+        tp = sum(kept)
+        p, r = _ratio(tp, len(kept)), _ratio(tp, self.ground_truth)
+        return {"threshold": round(threshold, 2), "detections": len(kept), "precision": p, "recall": r,
+                "f1": _f1(p, r),
+                "clean_image_fp_rate": _ratio(sum(c >= threshold for c in self.clean_peaks),
+                                              len(self.clean_peaks))}
+
+    def rows(self, start: float = 0.05, stop: float = 0.95, step: float = 0.01) -> list[dict]:
+        count = int(round((stop - start) / step)) + 1
+        return [self.at(start + i * step) for i in range(count)]
+
+
+def choose_thresholds(rows: list[dict], min_precision: float = 0.80,
+                      max_clean_fp: float = 0.05, min_band: float = 0.05) -> dict:
+    """Pick the accept and review cut-offs from a sweep.
+
+    accept: the lowest cut-off where reported detections are still right at
+            least min_precision of the time and at most max_clean_fp of the
+            defect-free photos get a false alarm. Going as low as those limits
+            allow keeps as many real defects as possible.
+    review: the cut-off with the best F1, at least min_band under accept, so
+            there is always a band of uncertain detections a person looks at.
+    """
+    usable = [r for r in rows if r["precision"] is not None]
+    if not usable:
+        raise ValueError("the sweep has no detections to choose from")
+
+    def within_limits(r):
+        return (r["precision"] >= min_precision
+                and (r["clean_image_fp_rate"] is None or r["clean_image_fp_rate"] <= max_clean_fp))
+
+    passing = [r for r in usable if within_limits(r)]
+    accept = min(passing, key=lambda r: r["threshold"]) if passing else         max(usable, key=lambda r: (r["precision"], r["threshold"]))
+    below = [r for r in usable if r["threshold"] <= accept["threshold"] - min_band + 1e-9]
+    review = max(below, key=lambda r: (r["f1"] or 0.0, -r["threshold"])) if below else accept
+    return {"accept": accept["threshold"], "review": review["threshold"],
+            "limits_met": bool(passing), "at_accept": accept, "at_review": review,
+            "rule": f"accept: lowest cut-off with precision >= {min_precision:.2f} and false alarms on "
+                    f"at most {max_clean_fp:.0%} of defect-free photos; review: best F1 below that"}
