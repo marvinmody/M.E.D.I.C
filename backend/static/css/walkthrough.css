@@ -7,15 +7,16 @@
 .frame-nav { gap: 0.4rem; }
 .topbar-btn {
   color: var(--text);
-  background: var(--fill);
-  border-radius: var(--r-pill);
+  background: var(--raised);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-control);
   padding: 0.3rem 0.8rem;
   font-size: 0.8125rem;
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
 }
-.topbar-btn:hover { background: var(--fill-hover); }
+.topbar-btn:hover { border-color: var(--dim); }
 .topbar-btn[aria-disabled="true"] { opacity: 0.4; pointer-events: none; }
 .frame-nav .detector { padding: 0 0.3rem; }
 

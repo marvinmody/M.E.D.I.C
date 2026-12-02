@@ -40,7 +40,7 @@
 
     <form id="new-form" class="new-form">
       <label for="new-location">Inspect your own photos</label>
-      <div class="row">
+      <div class="row-form">
         <input id="new-location" type="text" placeholder="Street or area" maxlength="200" required>
         <button class="btn" type="submit">Create</button>
       </div>
@@ -49,10 +49,10 @@
     <h2 class="rail-title">Inspections</h2>
     <ul id="inspection-list" class="inspection-list"></ul>
 
-    <section class="db" aria-labelledby="db-title">
-      <h2 id="db-title">Database</h2>
-      <dl id="db-stats"></dl>
-      <p class="hint">Hazards you confirm become training labels for the next model.</p>
+    <section class="panel db" aria-labelledby="db-title">
+      <header class="panel-head"><h2 id="db-title">Database</h2></header>
+      <div class="panel-body"><dl id="db-stats"></dl></div>
+      <p class="panel-foot">Hazards you confirm become training labels for the next model.</p>
     </section>
   </aside>
 
@@ -74,62 +74,85 @@
           <h1 id="insp-title"></h1>
           <p id="insp-meta" class="muted"></p>
         </div>
-        <nav class="exports" aria-label="Report and exports">
-          <a id="report-link" class="btn" target="_blank" rel="noopener">Open report</a>
-          <a id="geojson-link" class="link" title="Hazards as GeoJSON, for GIS tools">GeoJSON</a>
-          <a id="kml-link" class="link" title="Hazards as KML, for Google Earth">KML</a>
-        </nav>
       </header>
       <p id="insp-sentence" class="sentence"></p>
 
-      <section class="process card" aria-labelledby="process-title">
-        <div class="process-head">
-          <h2 id="process-title">What happened to the photos</h2>
-          <p id="mission-label" class="mission-label" aria-live="polite"></p>
-        </div>
-        <ol id="stops" class="stops"></ol>
+      <!-- what happened to the photos: one tab per step, and how that step's count built up -->
+      <section class="panel" aria-labelledby="steps-title">
+        <h2 id="steps-title" class="sr-only">What happened to the photos, step by step</h2>
+        <div id="stops" class="tabs" role="tablist" aria-labelledby="steps-title"></div>
         <div class="progress" aria-hidden="true"><div id="progress-fill" class="progress-fill"></div></div>
+        <div id="step-panel" class="panel-body steps-body" role="tabpanel">
+          <div class="steps-top">
+            <div class="steps-readout">
+              <p class="steps-what"><b id="step-title"></b><span id="step-where"></span></p>
+              <p id="step-value" class="stat"></p>
+              <p id="step-note" class="steps-note"></p>
+            </div>
+            <div class="steps-side">
+              <span id="mission-label" class="mission-label" aria-live="polite"></span>
+              <a id="walk-link" class="btn" title="Open the photo and follow each thing the software did to it">See every step</a>
+            </div>
+          </div>
+          <div id="plot" class="plot" tabindex="0" role="group" aria-roledescription="chart"></div>
+          <ul id="plot-key" class="plot-key"></ul>
+        </div>
       </section>
 
-      <div class="workspace">
-        <div class="map-wrap">
-          <div id="map" class="map" aria-label="Map of the drone's path and the hazards it found"></div>
-          <p id="map-note" class="map-note" hidden></p>
-        </div>
-        <section id="detail" class="detail card" aria-live="polite"></section>
+      <!-- where it is, and the hazard or photo that is selected -->
+      <div class="pair pair-map">
+        <section class="panel" aria-labelledby="map-title">
+          <header class="panel-head">
+            <div><h2 id="map-title">Map</h2><p>The drone's path and where each hazard is</p></div>
+          </header>
+          <div class="panel-body map-wrap">
+            <div id="map" class="map" aria-label="Map of the drone's path and the hazards it found"></div>
+            <p id="map-note" class="map-note" hidden></p>
+          </div>
+          <ul id="map-key" class="panel-foot map-key" aria-label="Map key"></ul>
+        </section>
+        <section class="panel" aria-live="polite">
+          <header id="detail-head" class="panel-head"></header>
+          <div id="detail" class="panel-body detail"></div>
+        </section>
       </div>
 
-      <section class="block">
-        <div class="block-head">
-          <h2>Repair list <span id="hazard-count" class="count"></span></h2>
-          <p class="muted">Worst first. Select a row to see the close-up and where it is.</p>
-        </div>
-        <div class="table-wrap">
-          <table class="hazards">
-            <thead>
-              <tr><th class="rank-col"><span class="sr-only">Priority</span></th><th>Hazard</th><th>Severity</th>
-                  <th>Size</th><th>Confidence</th><th>Seen</th><th>Position</th><th>Review</th>
-                  <th><span class="sr-only">Actions</span></th></tr>
-            </thead>
-            <tbody id="hazard-rows"></tbody>
-          </table>
-        </div>
+      <!-- what to do about it, and where the results go -->
+      <div class="pair">
+        <section class="panel" aria-labelledby="repair-title">
+          <header class="panel-head">
+            <div><h2 id="repair-title">Repair list</h2><p id="hazard-count"></p></div>
+          </header>
+          <div id="hazard-fade" class="panel-body fades">
+            <div id="hazard-scroll" class="scroller"><ol id="hazard-rows" class="rows"></ol></div>
+          </div>
+        </section>
+        <section class="panel" aria-labelledby="out-title">
+          <header class="panel-head">
+            <div><h2 id="out-title">Export and storage</h2><p>The report, map files, and where the records are kept</p></div>
+          </header>
+          <div class="panel-body"><ul id="outputs" class="rows"></ul></div>
+        </section>
+      </div>
+
+      <section class="panel" aria-labelledby="photos-title">
+        <header class="panel-head">
+          <div>
+            <h2 id="photos-title">Photos from the drone <span id="frame-count" class="count"></span></h2>
+            <p>Select a photo to see what the camera saw</p>
+          </div>
+        </header>
+        <div class="panel-body"><div id="filmstrip" class="filmstrip"></div></div>
       </section>
 
-      <section class="block">
-        <div class="block-head">
-          <h2>Photos from the drone <span id="frame-count" class="count"></span></h2>
-          <p class="muted">Select a photo to see what the camera saw. Open it to follow every step the software ran on it.</p>
-        </div>
-        <div id="filmstrip" class="filmstrip"></div>
-      </section>
-
-      <section class="block">
-        <div class="block-head">
-          <h2>Add road photos</h2>
-          <p class="muted">Each photo is analyzed as soon as it arrives. Photos taken straight down from a known height can be measured.</p>
-        </div>
-        <form id="upload-form" class="upload card">
+      <section class="panel" aria-labelledby="upload-title">
+        <header class="panel-head">
+          <div>
+            <h2 id="upload-title">Add road photos</h2>
+            <p>Each photo is analyzed as soon as it arrives. Photos taken straight down from a known height can be measured.</p>
+          </div>
+        </header>
+        <form id="upload-form" class="panel-body upload">
           <label id="drop" class="drop" for="files">
             <input id="files" type="file" accept="image/*" multiple>
             <span id="drop-text">Drop JPEG or PNG photos here, or choose files</span>
@@ -161,6 +184,7 @@
         integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script src="{{ url_for('static', filename='js/severity.js') }}"></script>
 <script src="{{ url_for('static', filename='js/basemap.js') }}"></script>
+<script src="{{ url_for('static', filename='js/flightchart.js') }}"></script>
 <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
 </body>
 </html>

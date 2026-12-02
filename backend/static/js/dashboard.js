@@ -24,6 +24,11 @@ const state = {
   layers: {},
   fitted: null,          // "<inspection id>:<points>" the map was last fitted to
   remote: null,          // URL of the remote database, if one is set up
+  sync: null,            // last answer from /sync/status
+  step: "hazards",       // which step tab is open
+  series: null,          // running totals per photo for every step
+  cursor: null,          // photo index under the chart's pointer
+  dots: new Map(),       // image id -> its dot on the map
 };
 
 const $ = (id) => document.getElementById(id);
@@ -129,6 +134,8 @@ async function loadStats() {
   try {
     const [s, sync] = await Promise.all([api("/stats"), api("/sync/status")]);
     state.remote = sync.remote || null;
+    state.sync = sync;
+    renderOutputs();
     const reviewed = s.hazards.by_review_status.confirmed + s.hazards.by_review_status.dismissed;
     const rows = [
       ["Photos", esc(s.images.total)],
@@ -290,52 +297,183 @@ function renderInspection() {
   }
   $("insp-sentence").textContent = sentence;
 
-  const id = insp.id;
-  $("report-link").href = `/inspections/${id}/report`;
-  $("geojson-link").href = `/inspections/${id}/export.geojson`;
-  $("kml-link").href = `/inspections/${id}/export.kml`;
-
-  renderProcess();
+  renderSteps();
   renderMap();
   renderFrames();
   renderHazards();
   renderDetail();
+  renderOutputs();
 }
 
-// the process road ------------------------------------------------------
+// the steps ------------------------------------------------------------
 
-function renderProcess() {
+// The pipeline as five counts. Each one is a tab, and the chart under the
+// tabs shows how that count built up photo by photo. "before" names the step
+// that feeds it, drawn as a thin line so the drop between two steps shows.
+const STEPS = [
+  { key: "taken", label: "Photos taken", title: "Photos taken", unit: ["photo", "photos"] },
+  { key: "usable", label: "Sharp enough to check", title: "Photos sharp enough to check", unit: ["photo", "photos"], before: "taken" },
+  { key: "spotted", label: "Defects spotted", title: "Defects spotted", unit: ["defect", "defects"] },
+  { key: "hazards", label: "Hazards on record", title: "Hazards on record", unit: ["hazard", "hazards"], before: "spotted" },
+  { key: "high", label: "To fix first", title: "High severity hazards", unit: ["hazard", "hazards"], before: "hazards" },
+];
+
+// running totals for every step, one value per photo in the order they were taken
+function stepSeries() {
+  const imgs = state.images;
+  const index = new Map(imgs.map((img, i) => [img.id, i]));
+  const each = {
+    taken: imgs.map(() => 1),
+    usable: imgs.map((img) => (img.skipped_reason ? 0 : 1)),
+    spotted: imgs.map((img) => (img.skipped_reason ? 0 : img.defect_count || 0)),
+    hazards: imgs.map(() => 0),
+    high: imgs.map(() => 0),
+  };
+  // a hazard entered by hand has no photo, so it counts from the start
+  const loose = { hazards: 0, high: 0 };
+  for (const h of state.hazards) {
+    const i = index.get(h.first_image_id ?? h.image_id);
+    const into = i === undefined ? loose : null;
+    if (into) into.hazards += 1; else each.hazards[i] += 1;
+    if (h.severity === "high") { if (into) into.high += 1; else each.high[i] += 1; }
+  }
+  const totals = {};
+  for (const [key, values] of Object.entries(each)) {
+    let sum = loose[key] || 0;
+    totals[key] = values.map((v) => (sum += v));
+  }
+  return totals;
+}
+
+// one or two plain sentences about what the step does and what came of it
+function stepNote(key) {
   const s = state.summary;
   const imgs = state.images;
-  const usable = imgs.filter((i) => !i.skipped_reason);
-  const spotted = usable.reduce((n, i) => n + (i.defect_count || 0), 0);
-  const photosWithDefects = usable.filter((i) => i.defect_count > 0).length;
-  const repeats = state.hazards.reduce((n, h) => n + Math.max(0, (h.observations || 1) - 1), 0);
-  const setAside = Object.entries(s.skipped_reasons || {}).map(([why, n]) => `${n} ${why}`).join(", ");
-  const high = s.by_severity.high || 0;
-  const unmeasured = s.by_severity.uncertain || 0;
+  if (key === "taken") {
+    if (!imgs.length) return "No photos yet. Add road photos at the bottom of the page.";
+    return s.route_length_m
+      ? `Taken along about ${Math.round(s.route_length_m)} m of road, in the order the drone flew.`
+      : "Uploaded by hand, in the order they arrived.";
+  }
+  if (key === "usable") {
+    const setAside = Object.entries(s.skipped_reasons || {}).map(([why, n]) => `${n} ${why}`).join(", ");
+    return "Every photo is checked for blur and exposure before anything else. " +
+      (setAside ? `Set aside: ${setAside}. A photo that fails is kept on record but never searched for damage.`
+                : "None were set aside.");
+  }
+  if (key === "spotted") {
+    const withDefects = imgs.filter((i) => !i.skipped_reason && i.defect_count > 0).length;
+    return "Potholes and cracks the detector marked, counted each time one shows up in a photo. " +
+      `${plural(withDefects, "photo")} had at least one.`;
+  }
+  if (key === "hazards") {
+    const repeats = state.hazards.reduce((n, h) => n + Math.max(0, (h.observations || 1) - 1), 0);
+    return "A defect seen in two overlapping photos is one hazard, not two. " +
+      (repeats ? `${plural(repeats, "repeat sighting")} merged.` : "No repeat sightings so far.");
+  }
+  if (s.hazards && (s.by_severity.uncertain || 0) === s.hazards) {
+    return "No height was recorded with these photos, so sizes are unknown and nothing can be graded high.";
+  }
+  return "Graded high from their measured size, not from how sure the detector is. These go to the top of the repair list.";
+}
 
-  let fixNote = "nothing urgent";
-  if (high) fixNote = "high severity, repair soon";
-  else if (s.hazards && unmeasured === s.hazards) fixNote = "no height recorded, so size is unknown";
+function renderSteps() {
+  const series = stepSeries();
+  state.series = series;
+  const s = state.summary;
+  const last = (key) => (series[key].length ? series[key][series[key].length - 1] : 0);
+  const totals = {
+    taken: state.images.length, usable: last("usable"), spotted: last("spotted"),
+    hazards: s.hazards, high: s.by_severity.high || 0,
+  };
+  const tabs = $("stops");
+  const focused = tabs.contains(document.activeElement) ? document.activeElement.id : null;
+  tabs.innerHTML = "";
+  STEPS.forEach((step, i) => {
+    const selected = step.key === state.step;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.id = `tab-${step.key}`;
+    b.className = "tab" + (totals[step.key] ? "" : " dim");
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-selected", String(selected));
+    b.setAttribute("aria-controls", "step-panel");
+    b.tabIndex = selected ? 0 : -1;
+    b.innerHTML = `<span class="tab-label"><span class="n">${i + 1}</span><span class="t">${esc(step.label)}</span></span>
+      <span class="tab-value">${step.key === "high" && totals.high ? SEVERITY.glyph("high", { size: 16 }) : ""}${totals[step.key]}</span>`;
+    b.onclick = () => pickStep(step.key);
+    tabs.appendChild(b);
+  });
+  if (focused && $(focused)) $(focused).focus();
+  $("step-panel").setAttribute("aria-labelledby", `tab-${state.step}`);
+  renderStepBody();
+}
 
-  const stops = [
-    { n: imgs.length, label: imgs.length === 1 ? "photo taken" : "photos taken",
-      note: s.route_length_m ? `over ${Math.round(s.route_length_m)} m of road` : (imgs.length ? "uploaded by hand" : "none yet") },
-    { n: usable.length, label: "sharp enough to check",
-      note: setAside ? `${setAside}, set aside` : "none set aside" },
-    { n: spotted, label: spotted === 1 ? "defect spotted" : "defects spotted",
-      note: `in ${plural(photosWithDefects, "photo")}` },
-    { n: s.hazards, label: s.hazards === 1 ? "hazard on record" : "hazards on record",
-      note: repeats ? `${plural(repeats, "repeat sighting")} merged` : "no repeat sightings" },
-    { n: high, label: "to fix first", note: fixNote, glyph: high ? "high" : null },
-  ];
-  $("stops").innerHTML = stops.map((st) => `
-    <li class="stop${st.n ? "" : " dim"}">
-      <span class="stop-num">${st.glyph ? SEVERITY.glyph(st.glyph) : ""}${st.n}</span>
-      <span class="stop-label">${esc(st.label)}</span>
-      <span class="stop-note">${esc(st.note)}</span>
-    </li>`).join("");
+function pickStep(key) {
+  state.step = key;
+  state.cursor = null;
+  renderSteps();
+  $(`tab-${key}`).focus();
+}
+
+// the readout and the chart for the open step
+function renderStepBody() {
+  if (!state.inspection) return;
+  const step = STEPS.find((x) => x.key === state.step) || STEPS[0];
+  const series = state.series || stepSeries();
+  const main = series[step.key];
+  const count = main.length;
+  const live = isLive(state.mission) && state.mission.inspection_id === state.currentId;
+  const at = state.cursor !== null && state.cursor < count ? state.cursor : null;
+  const value = at !== null ? main[at] : (count ? main[count - 1] : 0);
+
+  $("step-title").textContent = step.title;
+  let where = "";
+  if (at !== null) {
+    const img = state.images[at];
+    where = `by photo ${at + 1}` + (img.skipped_reason ? `, which was ${img.skipped_reason} and set aside` : "");
+  } else if (count) {
+    where = count === 1 ? "in the one photo" : `across all ${count} photos`;
+  }
+  $("step-where").textContent = where;
+  $("step-value").innerHTML = `${value}<span class="unit">${esc(step.unit[value === 1 ? 0 : 1])}</span>`;
+  $("step-note").textContent = stepNote(step.key);
+
+  const picked = state.selected && state.selected.type === "frame"
+    ? state.images.findIndex((i) => i.id === state.selected.id) : -1;
+  const target = at !== null ? state.images[at] : state.images[picked >= 0 ? picked : 0];
+  const link = $("walk-link");
+  link.hidden = !target;
+  if (target) link.href = `/frames/${target.id}`;
+
+  FLIGHTCHART.render($("plot"), {
+    main,
+    before: step.before ? series[step.before] : null,
+    slots: live ? state.mission.frames_total || 0 : 0,
+    cursor: at,
+    picked: picked >= 0 ? picked : null,
+    empty: "Photos show up here as they are analyzed.",
+  });
+  $("plot").setAttribute("aria-label", `${step.title}, photo by photo. The left and right arrow keys move along ` +
+    "the flight, Enter opens that photo.");
+
+  // one line needs no key, the title already names it
+  const key = [];
+  if (step.before) {
+    key.push(`<li><i></i>${esc(step.label)}</li>`,
+             `<li class="before"><i></i>${esc(STEPS.find((x) => x.key === step.before).label)}, the step before</li>`);
+  }
+  if (picked >= 0) key.push(`<li class="picked"><i></i>Photo ${picked + 1}, selected</li>`);
+  $("plot-key").innerHTML = count ? key.join("") : "";
+}
+
+// the chart's pointer moved to another photo (or left)
+function hoverPhoto(index) {
+  if (index === state.cursor) return;
+  state.cursor = index;
+  renderStepBody();
+  const id = index === null ? null : (state.images[index] || {}).id;
+  for (const [imageId, dot] of state.dots) dot.setStyle(dotStyle(imageId, imageId === id));
 }
 
 function renderMission() {
@@ -377,17 +515,19 @@ function initMap() {
   BASEMAP.addTo(state.map);
   state.layers.route = L.layerGroup().addTo(state.map);
   state.layers.hazards = L.layerGroup().addTo(state.map);
+}
 
-  const legend = L.control({ position: "bottomleft" });
-  legend.onAdd = () => {
-    const box = L.DomUtil.create("div", "map-legend");
-    box.innerHTML = SEVERITY.order.map((k) =>
-      `<div>${SEVERITY.glyph(k, { size: 13 })}<span>${SEVERITY.names[k]}</span><span class="muted">${SEVERITY.meaning[k]}</span></div>`).join("") +
-      '<div><span class="path"></span><span>Drone path</span></div>' +
-      '<div><span class="dot"></span><span>Photo taken</span></div>';
-    return box;
-  };
-  legend.addTo(state.map);
+// the key sits under the map, so it never covers a hazard
+function renderMapKey() {
+  $("map-key").innerHTML = SEVERITY.order.map((k) =>
+    `<li>${SEVERITY.glyph(k, { size: 12 })}<b>${SEVERITY.names[k]}</b><span class="muted">${SEVERITY.meaning[k]}</span></li>`).join("") +
+    '<li><span class="path"></span>Drone path</li><li><span class="dot"></span>Photo taken</li>';
+}
+
+// a photo's dot on the map: larger when it is selected or under the chart's pointer
+function dotStyle(imageId, hovered = false) {
+  const selected = state.selected && state.selected.type === "frame" && state.selected.id === imageId;
+  return { radius: selected ? 7 : hovered ? 6 : 3.5, weight: selected ? 4 : hovered ? 3 : 1.5 };
 }
 
 function framePositions() {
@@ -423,11 +563,11 @@ function renderMap() {
     L.polyline(path, { className: "route-casing", weight: 8, opacity: 0.95 }).addTo(route);
     L.polyline(path, { className: "route-line", weight: 4 }).addTo(route);
   }
+  state.dots = new Map();
   frames.forEach((img) => {
-    const selected = state.selected && state.selected.type === "frame" && state.selected.id === img.id;
-    L.circleMarker([img.latitude, img.longitude], {
-      className: "route-dot", radius: selected ? 7 : 3.5, weight: selected ? 4 : 1.5, fillOpacity: 1,
-    }).bindTooltip(`Photo ${state.images.indexOf(img) + 1}`).on("click", () => select("frame", img.id)).addTo(route);
+    const dot = L.circleMarker([img.latitude, img.longitude], { className: "route-dot", fillOpacity: 1, ...dotStyle(img.id) })
+      .bindTooltip(`Photo ${state.images.indexOf(img) + 1}`).on("click", () => select("frame", img.id)).addTo(route);
+    state.dots.set(img.id, dot);
   });
 
   const located = state.hazards.filter((h) => h.latitude != null && h.longitude != null);
@@ -507,41 +647,117 @@ function renderFrames() {
 
 // repair list ------------------------------------------------------------
 
-function positionCell(h) {
-  if (h.latitude == null) return '<span class="flag">No GPS</span>';
+// the one thing worth saying about a hazard next to its name, if anything
+function hazardSub(h) {
+  if (h.review_status === "needs_review") return { text: "needs a second look", flag: true };
+  if (h.latitude == null) return { text: "no GPS", flag: true };
   const q = h.location_quality || "good";
-  return q === "good" ? POSITION_LABELS.good : `<span class="flag">${esc(POSITION_LABELS[q] || q)}</span>`;
+  if (q !== "good") return { text: (POSITION_LABELS[q] || q).toLowerCase(), flag: true };
+  return h.observations > 1 ? { text: `seen in ${h.observations} photos`, flag: false } : null;
 }
 
 function renderHazards() {
-  const body = $("hazard-rows");
-  $("hazard-count").textContent = state.hazards.length ? `(${state.hazards.length})` : "";
-  body.innerHTML = "";
-  if (!state.hazards.length) {
-    body.innerHTML = '<tr class="empty-row"><td colspan="9">Nothing to repair yet. Hazards appear here, worst first, as photos are analyzed.</td></tr>';
+  const list = $("hazard-rows");
+  const n = state.hazards.length;
+  const confirmed = state.hazards.filter((h) => h.review_status === "confirmed").length;
+  $("hazard-count").textContent = n
+    ? `${plural(n, "hazard")}, worst first. ${confirmed} confirmed so far`
+    : "Hazards appear here, worst first, as photos are analyzed";
+  list.innerHTML = "";
+  if (!n) {
+    list.innerHTML = '<li class="none">Nothing to repair yet.</li>';
+    updateFades();
     return;
   }
+  // the bar behind each name compares size, the longest hazard fills the row
+  const longest = Math.max(...state.hazards.map((h) => h.length_m || 0));
   state.hazards.forEach((h, i) => {
-    const tr = document.createElement("tr");
-    tr.setAttribute("aria-selected", String(state.selected?.type === "hazard" && state.selected.id === h.id));
-    tr.tabIndex = 0;
-    tr.innerHTML = `
-      <td class="rank">${i + 1}</td>
-      <td class="name">${esc(hazardName(h))}</td>
-      <td>${SEVERITY.tag(h.severity)}</td>
-      <td>${esc(fmtSize(h.length_m))}</td>
-      <td>${fmtConfidence(h.confidence)}</td>
-      <td>${h.observations > 1 ? `${h.observations} photos` : "1 photo"}</td>
-      <td>${positionCell(h)}</td>
-      <td>${h.review_status === "needs_review" ? `<span class="flag">${REVIEW_LABELS.needs_review}</span>` : esc(REVIEW_LABELS[h.review_status] || h.review_status)}</td>
-      <td class="actions"></td>`;
-    const actions = tr.querySelector(".actions");
-    if (h.review_status !== "confirmed") actions.appendChild(actionButton("Confirm", () => review(h, "confirmed")));
-    actions.appendChild(actionButton("Dismiss", () => review(h, "dismissed")));
-    tr.onclick = (e) => { if (!e.target.closest("button")) select("hazard", h.id, { pan: true }); };
-    tr.onkeydown = (e) => { if (e.key === "Enter" && e.target === tr) select("hazard", h.id, { pan: true }); };
-    body.appendChild(tr);
+    const current = Boolean(state.selected && state.selected.type === "hazard" && state.selected.id === h.id);
+    const sub = hazardSub(h);
+    const share = longest && h.length_m ? Math.max(4, Math.round((100 * h.length_m) / longest)) : 0;
+    const level = SEVERITY.names[h.severity] || SEVERITY.names.uncertain;
+    const li = document.createElement("li");
+    li.className = "row hazard-row";
+    li.setAttribute("aria-current", String(current));
+    li.innerHTML = `
+      <button type="button" class="hazard-pick" aria-pressed="${current}" title="${esc(level)} severity">
+        <span class="rank">${i + 1}</span>
+        <span class="meter"><span class="bar" style="width:${share}%"></span>
+          <span class="row-title">${SEVERITY.glyph(h.severity)}<span class="sr-only">${esc(level)} severity,</span>
+            <span class="t">${esc(hazardName(h))}</span>${sub ? `<span class="row-sub${sub.flag ? " flag" : ""}">${esc(sub.text)}</span>` : ""}</span></span>
+        <span class="row-value${h.length_m == null ? " unknown" : ""}">${esc(fmtSize(h.length_m))}</span>
+      </button>
+      <span class="row-action"></span>`;
+    li.querySelector(".hazard-pick").onclick = () => select("hazard", h.id, { pan: true });
+    const action = li.querySelector(".row-action");
+    if (h.review_status === "confirmed") action.innerHTML = '<span class="status-word on">Confirmed</span>';
+    else action.appendChild(actionButton("Confirm", () => review(h, "confirmed")));
+    list.appendChild(li);
   });
+  updateFades();
+}
+
+// fade the edge of the repair list where there are more rows to scroll to
+function updateFades() {
+  const box = $("hazard-scroll");
+  const wrap = $("hazard-fade");
+  wrap.classList.toggle("more-above", box.scrollTop > 1);
+  wrap.classList.toggle("more-below", Math.ceil(box.scrollTop + box.clientHeight) < box.scrollHeight - 1);
+}
+
+// export and storage -----------------------------------------------------
+
+const ICONS = {
+  report: '<path d="M4 1.75h5.25l3 3v9.5H4z"/><path d="M9.25 1.75v3h3M6.25 8.5h3.75M6.25 11h3.75"/>',
+  layers: '<path d="M8 2.25 14 5.5 8 8.75 2 5.5z"/><path d="M2 9.25 8 12.5l6-3.25"/>',
+  globe: '<circle cx="8" cy="8" r="6.25"/><path d="M1.75 8h12.5M8 1.75c2.4 2.2 2.4 10.3 0 12.5M8 1.75c-2.4 2.2-2.4 10.3 0 12.5"/>',
+  database: '<ellipse cx="8" cy="4" rx="5.25" ry="2.25"/><path d="M2.75 4v8c0 1.25 2.35 2.25 5.25 2.25s5.25-1 5.25-2.25V4M2.75 8c0 1.25 2.35 2.25 5.25 2.25s5.25-1 5.25-2.25"/>',
+  tag: '<path d="M2.25 2.25h5.5l6 6-5.5 5.5-6-6z"/><circle cx="5.4" cy="5.4" r="0.9"/>',
+};
+
+function icon(name) {
+  return '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" ' +
+         `stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+}
+
+// what can be taken out of this inspection, and where its records are kept
+function renderOutputs() {
+  if (!state.inspection) return;
+  const id = state.inspection.id;
+  const n = state.hazards.length;
+  const sync = state.sync || {};
+  const stored = state.hazards.filter((h) => h.sync_status === "synced").length;
+  const confirmed = state.hazards.filter((h) => h.review_status === "confirmed").length;
+
+  let remote;
+  const push = sync.last_push;
+  if (!sync.remote) {
+    remote = { desc: "No remote server is set up, so records stay on this computer", status: "Not set up", cls: "" };
+  } else if (push && (push.error || (push.images && push.images.error))) {
+    remote = { desc: "The last upload did not go through. It is tried again every few seconds", status: "Not reachable", cls: " flag" };
+  } else if (stored < n) {
+    remote = { desc: `${stored} of ${plural(n, "hazard")} from this inspection stored there so far`, status: "Uploading", cls: "" };
+  } else {
+    remote = { desc: n ? `All ${plural(n, "hazard")} from this inspection are stored there` : "Connected, nothing to send yet", status: "Up to date", cls: " on" };
+  }
+
+  const rows = [
+    { icon: "report", title: "Printable report", desc: "Close-ups, sizes and positions for a road crew, worst first",
+      action: `<a id="report-link" class="btn btn-small" href="/inspections/${id}/report" target="_blank" rel="noopener">Open</a>` },
+    { icon: "layers", title: "GeoJSON", desc: "The hazards as a map layer for GIS tools",
+      action: `<a id="geojson-link" class="btn btn-small" href="/inspections/${id}/export.geojson" download>Download</a>` },
+    { icon: "globe", title: "KML", desc: "The same hazards for Google Earth",
+      action: `<a id="kml-link" class="btn btn-small" href="/inspections/${id}/export.kml" download>Download</a>` },
+    { icon: "database", title: "Remote database", desc: remote.desc,
+      action: `<span class="status-word${remote.cls}">${remote.status}</span>` },
+    { icon: "tag", title: "Training labels",
+      desc: confirmed ? `${plural(confirmed, "confirmed hazard")} here can train the next model`
+                      : "Confirm hazards in the repair list to turn them into labels",
+      action: `<span class="status-word${confirmed ? " on" : ""}">${confirmed ? `${confirmed} ready` : "None yet"}</span>` },
+  ];
+  $("outputs").innerHTML = rows.map((r) => `<li class="row out-row"><span class="row-icon">${icon(r.icon)}</span>
+    <span class="row-content"><span class="row-title"><span class="t">${esc(r.title)}</span></span>
+      <span class="row-desc" title="${esc(r.desc)}">${esc(r.desc)}</span></span>${r.action}</li>`).join("");
 }
 
 function actionButton(label, run, cls = "btn btn-small") {
@@ -592,6 +808,7 @@ function select(type, id, { pan = false } = {}) {
   renderFrames();
   renderHazards();
   renderDetail();
+  renderStepBody();
   if (pan && state.map) {
     const item = selectedItem();
     if (item && item.latitude != null) state.map.panInside([item.latitude, item.longitude], { padding: [60, 60] });
@@ -599,44 +816,40 @@ function select(type, id, { pan = false } = {}) {
 }
 
 function renderDetail() {
+  const head = $("detail-head");
   const panel = $("detail");
   const item = selectedItem();
   if (!item) {
-    panel.innerHTML = `<div class="detail-empty">
-      <h3>Pick a hazard or a photo</h3>
-      <p class="muted">Select a marker on the map or a row in the repair list to see a close-up, how big it is and
-      where it is. Select a photo to see what the camera saw.</p>
-      <ul class="key">${SEVERITY.order.map((k) =>
-        `<li>${SEVERITY.glyph(k, { size: 18 })}<b>${SEVERITY.names[k]}</b><span>${SEVERITY.meaning[k]}</span></li>`).join("")}</ul>
-    </div>`;
+    head.innerHTML = "<div><h2>Pick a hazard or a photo</h2>" +
+      "<p>Select a marker on the map, a row in the repair list, or a photo. This is what the shapes mean.</p></div>";
+    panel.innerHTML = `<ul class="key">${SEVERITY.order.map((k) =>
+      `<li>${SEVERITY.glyph(k, { size: 18 })}<b>${SEVERITY.names[k]}</b><span>${SEVERITY.meaning[k]}</span></li>`).join("")}</ul>`;
     return;
   }
-  if (state.selected.type === "hazard") renderHazardDetail(panel, item);
-  else renderFrameDetail(panel, item);
+  if (state.selected.type === "hazard") renderHazardDetail(head, panel, item);
+  else renderFrameDetail(head, panel, item);
 }
 
-function renderHazardDetail(panel, h) {
+function renderHazardDetail(head, panel, h) {
   const loc = h.latitude == null ? '<span class="flag">No usable position</span>'
     : `${h.latitude.toFixed(6)}, ${h.longitude.toFixed(6)}` +
       (h.location_quality && h.location_quality !== "good" ? ` <span class="flag">(${esc(POSITION_LABELS[h.location_quality] || h.location_quality)})</span>` : "");
+  head.innerHTML = `<div><h2><span>${esc(hazardName(h))}</span>${SEVERITY.tag(h.severity)}</h2>
+    ${h.severity_reason ? `<p>${esc(titleCase(h.severity_reason.replace(/\.$/, "")))}</p>` : ""}</div>`;
   panel.innerHTML = `
     ${h.image_id ? `<div class="detail-media"><img src="/hazards/${h.id}/crop.jpg?v=${h.image_id}" alt="Close-up of ${esc(hazardName(h))}"></div>` : ""}
-    <div class="detail-body">
-      <h3>${esc(hazardName(h))} ${SEVERITY.tag(h.severity)}</h3>
-      ${h.severity_reason ? `<p class="why">${esc(titleCase(h.severity_reason.replace(/\.$/, "")))}.</p>` : ""}
-      <dl class="facts">
-        <div><dt>Size</dt><dd>${esc(fmtSize(h.length_m))}${h.area_m2 ? `, ${h.area_m2.toFixed(2)} m&sup2;` : ""}</dd></div>
-        <div><dt>Confidence</dt><dd>${h.confidence != null ? fmtConfidence(h.confidence) : "entered by hand"}</dd></div>
-        <div><dt>Seen in</dt><dd class="sightings" id="sightings">${plural(h.observations || 1, "photo")}</dd></div>
-        <div><dt>Position</dt><dd>${loc}</dd></div>
-        <div><dt>Review</dt><dd>${esc(REVIEW_LABELS[h.review_status] || h.review_status)}</dd></div>
-        <div><dt>Found by</dt><dd>${esc(h.model || h.source)}</dd></div>
-        ${state.remote ? `<div><dt>Upload</dt><dd>${h.sync_status === "synced"
-          ? "Stored in the remote database" + (h.transmission_s != null ? `, ${h.transmission_s.toFixed(1)} s after it was found` : "")
-          : '<span class="flag">Waiting to upload</span>'}</dd></div>` : ""}
-      </dl>
-      <div class="actions"></div>
-    </div>`;
+    <dl class="facts">
+      <div><dt>Size</dt><dd>${esc(fmtSize(h.length_m))}${h.area_m2 ? `, ${h.area_m2.toFixed(2)} m&sup2;` : ""}</dd></div>
+      <div><dt>Confidence</dt><dd>${h.confidence != null ? fmtConfidence(h.confidence) : "entered by hand"}</dd></div>
+      <div><dt>Seen in</dt><dd class="sightings" id="sightings">${plural(h.observations || 1, "photo")}</dd></div>
+      <div><dt>Position</dt><dd>${loc}</dd></div>
+      <div><dt>Review</dt><dd>${esc(REVIEW_LABELS[h.review_status] || h.review_status)}</dd></div>
+      <div><dt>Found by</dt><dd>${esc(h.model || h.source)}</dd></div>
+      ${state.remote ? `<div><dt>Upload</dt><dd>${h.sync_status === "synced"
+        ? "Stored in the remote database" + (h.transmission_s != null ? `, ${h.transmission_s.toFixed(1)} s after it was found` : "")
+        : '<span class="flag">Waiting to upload</span>'}</dd></div>` : ""}
+    </dl>
+    <div class="actions"></div>`;
   showSightings(h);
   const actions = panel.querySelector(".actions");
   if (h.image_id) {
@@ -678,7 +891,7 @@ async function showSightings(h) {
   }
 }
 
-function renderFrameDetail(panel, img) {
+function renderFrameDetail(head, panel, img) {
   const index = state.images.indexOf(img) + 1;
   const q = img.quality || {};
   const pos = img.latitude == null ? '<span class="flag">No GPS fix</span>'
@@ -686,23 +899,22 @@ function renderFrameDetail(panel, img) {
   const gpsNote = img.location_quality === "stale"
     ? ` <span class="flag">(reading ${Math.round(img.telemetry_delta_ms)} ms old)</span>` : "";
   const when = img.captured_at ? new Date(img.captured_at * 1000).toLocaleTimeString() : "not recorded";
+  head.innerHTML = `<div><h2>Photo ${index}</h2><p>${img.skipped_reason
+    ? `Set aside because it is ${esc(img.skipped_reason)}. Kept on record but not checked for damage`
+    : `${plural(img.defect_count, "defect")} spotted in it`}</p></div>`;
   panel.innerHTML = `
     <div class="detail-media"><img class="frame-img" src="/images/${img.id}/file?variant=annotated" alt="Photo ${index} with detections outlined" title="Open full size"></div>
-    <div class="detail-body">
-      <h3>Photo ${index}</h3>
-      ${img.skipped_reason ? `<p class="flag">Set aside because it is ${esc(img.skipped_reason)}. It is kept as a record but not checked for damage.</p>` : ""}
-      <dl class="facts">
-        <div><dt>Taken</dt><dd>${esc(when)}</dd></div>
-        <div><dt>Drone at</dt><dd>${pos}${gpsNote}</dd></div>
-        <div><dt>Height</dt><dd>${img.altitude_m != null ? img.altitude_m.toFixed(1) + " m above the road" : "unknown"}</dd></div>
-        <div><dt>Defects</dt><dd>${img.defect_count}</dd></div>
-        <div><dt>Image</dt><dd>${img.width} &times; ${img.height}, sharpness ${q.sharpness ?? "?"}</dd></div>
-        <div><dt>Analysis</dt><dd>${img.processing_ms != null ? Math.round(img.processing_ms) + " ms" : "skipped"} with ${esc(img.detector || "")}</dd></div>
-      </dl>
-      <div class="actions">
-        <a class="btn btn-small btn-primary" href="/frames/${img.id}">See every step</a>
-        <a class="btn btn-small" href="/images/${img.id}/file?variant=original" target="_blank" rel="noopener">Original photo</a>
-      </div>
+    <dl class="facts">
+      <div><dt>Taken</dt><dd>${esc(when)}</dd></div>
+      <div><dt>Drone at</dt><dd>${pos}${gpsNote}</dd></div>
+      <div><dt>Height</dt><dd>${img.altitude_m != null ? img.altitude_m.toFixed(1) + " m above the road" : "unknown"}</dd></div>
+      <div><dt>Defects</dt><dd>${img.defect_count}</dd></div>
+      <div><dt>Image</dt><dd>${img.width} &times; ${img.height}, sharpness ${q.sharpness ?? "?"}</dd></div>
+      <div><dt>Analysis</dt><dd>${img.processing_ms != null ? Math.round(img.processing_ms) + " ms" : "skipped"} with ${esc(img.detector || "")}</dd></div>
+    </dl>
+    <div class="actions">
+      <a class="btn btn-small btn-primary" href="/frames/${img.id}">See every step</a>
+      <a class="btn btn-small" href="/images/${img.id}/file?variant=original" target="_blank" rel="noopener">Original photo</a>
     </div>`;
   panel.querySelector(".frame-img").onclick = () =>
     window.open(`/images/${img.id}/file?variant=annotated`, "_blank", "noopener");
@@ -805,7 +1017,22 @@ function wireDropZone() {
 
 async function init() {
   initMap();
+  renderMapKey();
   wireDropZone();
+  FLIGHTCHART.attach($("plot"), {
+    onHover: hoverPhoto,
+    onPick: (i) => state.images[i] && select("frame", state.images[i].id),
+    cursor: () => state.cursor,
+  });
+  // arrow keys move between the step tabs
+  $("stops").addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    const at = STEPS.findIndex((x) => x.key === state.step);
+    pickStep(STEPS[(at + (e.key === "ArrowRight" ? 1 : STEPS.length - 1)) % STEPS.length].key);
+  });
+  $("hazard-scroll").addEventListener("scroll", updateFades);
+  new ResizeObserver(() => { renderStepBody(); updateFades(); }).observe($("plot"));
   document.querySelectorAll("#demo-btn, [data-demo]").forEach((b) => { b.onclick = startDemo; });
   $("new-form").onsubmit = createInspection;
   $("upload-form").onsubmit = uploadFiles;
