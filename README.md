@@ -11,6 +11,11 @@ This is the software for our senior design project at Stevens Institute of
 Technology. The drone is still being built, so everything here also runs on a
 laptop with a simulated flight.
 
+![Real drone photos after the trained model went through them, with one pothole selected](docs/photos.jpg)
+
+Real drone photos from the RDD2022 test set, analyzed by the trained model.
+The simulated flight looks like this:
+
 ![MEDIC dashboard after a simulated flight along Hudson St](docs/dashboard.jpg)
 
 ## Contents
