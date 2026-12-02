@@ -1321,7 +1321,8 @@ function chosenFiles() { return [...$("files").files]; }
 
 // Put dropped files into the file input, photos only. Returns how many were kept.
 function choose(fileList) {
-  const photos = [...fileList].filter((f) => f.type.startsWith("image/"));
+  const all = [...fileList];
+  const photos = all.filter((f) => f.type.startsWith("image/"));
   if (!photos.length) {
     toast("Those are not photos. Use JPEG or PNG files.", { error: true });
     return 0;
@@ -1330,6 +1331,8 @@ function choose(fileList) {
   photos.forEach((f) => kept.items.add(f));
   $("files").files = kept.files;
   updateDropText();
+  const others = all.length - photos.length;
+  if (others) toast(`${plural(others, "file")} left out because ${others === 1 ? "it is not a photo" : "they are not photos"}.`);
   return photos.length;
 }
 
@@ -1484,7 +1487,7 @@ function wireDropZone() {
       analyzeInto(state.currentId, photos);
     } else {
       showStart();
-      choose(photos);
+      choose(e.dataTransfer.files);
     }
   });
 }
