@@ -18,3 +18,4 @@ data/rdd2022/
 models/*
 !models/README.md
 data/old-runs/
+data/collected/

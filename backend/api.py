@@ -119,6 +119,17 @@ def inspection_summary(conn, inspection_id: int) -> dict:
     }
 
 
+def detections_for(conn, where: str, value: int) -> list[dict]:
+    """Stored sightings for one image or one hazard, oldest first."""
+    rows = conn.execute(
+        f"""SELECT d.id, d.uuid, d.image_id, d.hazard_id, d.category, d.confidence,
+                   d.detection_status, d.bbox, d.length_m, d.width_m, d.area_m2, d.severity,
+                   d.latitude, d.longitude, d.created_at, h.review_status
+            FROM detections d LEFT JOIN hazards h ON h.id = d.hazard_id
+            WHERE d.{where} = ? ORDER BY d.id""", (value,)).fetchall()
+    return [row_to_dict(r) for r in rows]
+
+
 # ---------------------------------------------------------------- health
 
 
@@ -134,6 +145,41 @@ def health():
         "demo_detector": demo.detector_info() if demo is not None else manager.info(),
         "auth_required": bool(current_app.config.get("API_KEY")),
     })
+
+
+@api.get("/stats")
+def database_stats():
+    """What the database holds, and how much of it a person has checked.
+    Confirmed sightings are the ones that can be used as training labels."""
+    with db() as conn:
+        one = lambda sql: conn.execute(sql).fetchone()[0]  # noqa: E731
+        images = conn.execute(
+            "SELECT COUNT(*) AS n, COALESCE(SUM(skipped_reason IS NOT NULL), 0) AS set_aside, "
+            "COALESCE(SUM(latitude IS NOT NULL), 0) AS with_gps, "
+            "COALESCE(SUM(altitude_m IS NOT NULL), 0) AS with_altitude FROM images").fetchone()
+        review = {r["review_status"]: r["n"] for r in conn.execute(
+            "SELECT review_status, COUNT(*) AS n FROM hazards GROUP BY review_status")}
+        category = {r["category"]: r["n"] for r in conn.execute(
+            "SELECT category, COUNT(*) AS n FROM hazards WHERE review_status != 'dismissed' "
+            "GROUP BY category")}
+        labels = {r["category"]: r["n"] for r in conn.execute(
+            "SELECT d.category, COUNT(*) AS n FROM detections d JOIN hazards h ON h.id = d.hazard_id "
+            "WHERE h.review_status = 'confirmed' GROUP BY d.category")}
+        stats = {
+            "inspections": one("SELECT COUNT(*) FROM inspections"),
+            "images": {"total": images["n"], "set_aside": images["set_aside"],
+                       "with_gps": images["with_gps"], "with_altitude": images["with_altitude"]},
+            "detections": one("SELECT COUNT(*) FROM detections"),
+            "hazards": {
+                "total": sum(review.values()),
+                "by_review_status": {s: review.get(s, 0) for s in REVIEW_STATUSES},
+                "by_category": category,
+            },
+            "training_labels": {"confirmed_sightings": sum(labels.values()), "by_category": labels},
+            "sync": {r["sync_status"]: r["n"] for r in conn.execute(
+                "SELECT sync_status, COUNT(*) AS n FROM hazards GROUP BY sync_status")},
+        }
+    return jsonify(stats)
 
 
 # ----------------------------------------------------------- inspections
@@ -282,9 +328,10 @@ def create_hazard():
 def hazard_detail(hazard_id: int):
     with db() as conn:
         row = conn.execute("SELECT * FROM hazards WHERE id = ?", (hazard_id,)).fetchone()
+        sightings = detections_for(conn, "hazard_id", hazard_id) if row is not None else []
     if row is None:
         raise ApiError("hazard not found", 404)
-    return jsonify(row_to_dict(row))
+    return jsonify({**row_to_dict(row), "sightings": sightings})
 
 
 @api.patch("/hazards/<int:hazard_id>")
@@ -329,7 +376,9 @@ def update_hazard(hazard_id: int):
 def upload_image(inspection_id: int):
     """Multipart upload: an `image` file plus optional telemetry form fields
     (captured_at, latitude, longitude, altitude_m, heading_deg, tilt_deg,
-    gps_fix, telemetry_timestamp, force)."""
+    gps_fix, telemetry_timestamp, force) and an optional frame_uuid. Sending
+    the same frame_uuid again returns the stored result with 200 instead of
+    processing the frame a second time."""
     upload = request.files.get("image")
     if upload is None or not upload.filename:
         raise ApiError("an image file is required (form field 'image')")
@@ -342,7 +391,7 @@ def upload_image(inspection_id: int):
         raise ApiError(str(exc))
     except IngestError as exc:
         raise ApiError(exc.message, exc.status)
-    return jsonify(result), 201
+    return jsonify(result), (200 if result["duplicate"] else 201)
 
 
 @api.get("/inspections/<int:inspection_id>/images")
@@ -373,7 +422,10 @@ def _image_path(row: dict, variant: str) -> Path:
 
 @api.get("/images/<int:image_id>")
 def image_detail(image_id: int):
-    return jsonify(_image_row(image_id))
+    row = _image_row(image_id)
+    with db() as conn:
+        row["detections"] = detections_for(conn, "image_id", image_id)
+    return jsonify(row)
 
 
 @api.get("/images/<int:image_id>/file")

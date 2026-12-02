@@ -11,7 +11,9 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import sqlite3
 import time
+import uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -81,8 +83,20 @@ def telemetry_from_fields(fields: dict, captured_at: float | None) -> TelemetryS
     )
 
 
+def _store_detection(conn, image_id: int, hazard_id: int, d: dict) -> None:
+    m = d["measurement"]
+    conn.execute(
+        """INSERT INTO detections (uuid, image_id, hazard_id, category, confidence, detection_status,
+               bbox, length_m, width_m, area_m2, severity, latitude, longitude)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (str(uuid.uuid4()), image_id, hazard_id, d["category"], d["confidence"], d["detection_status"],
+         json.dumps(d["bbox"]), m["length_m"], m["width_m"], m["area_m2"], d["severity"],
+         d["latitude"], d["longitude"]))
+
+
 def _store_hazards(conn, inspection_id: int, image_id: int, result: FrameResult, model: str):
-    """Insert new hazards or merge repeat sightings into existing ones (SG-11)."""
+    """Insert new hazards or merge repeat sightings into existing ones (SG-11).
+    Every sighting is also kept as its own row in detections."""
     out = []
     now = datetime.now().isoformat(timespec="seconds")
     for rec in result.defects:
@@ -105,7 +119,9 @@ def _store_hazards(conn, inspection_id: int, image_id: int, result: FrameResult,
                      d["severity_reason"], m["length_m"], m["width_m"], m["area_m2"], match["id"]))
             conn.execute("UPDATE hazards SET observations = observations + 1, last_seen_at = ?, "
                          "sync_status = 'pending' WHERE id = ?", (now, match["id"]))
-            out.append({"id": match["id"], "uuid": match["uuid"], "merged": True, **d})
+            _store_detection(conn, image_id, match["id"], d)
+            # the record keeps the hazard's own uuid, not the one made for this sighting
+            out.append({**d, "id": match["id"], "uuid": match["uuid"], "merged": True})
             continue
 
         conn.execute(
@@ -119,8 +135,33 @@ def _store_hazards(conn, inspection_id: int, image_id: int, result: FrameResult,
              d["detection_status"], json.dumps(d["bbox"]), m["length_m"], m["width_m"], m["area_m2"],
              "needs_review" if d["needs_review"] else "unreviewed", model, now))
         hazard_id = conn.execute("SELECT id FROM hazards WHERE uuid = ?", (d["uuid"],)).fetchone()[0]
+        _store_detection(conn, image_id, hazard_id, d)
         out.append({"id": hazard_id, "merged": False, **d})
     return out
+
+
+def _frame_uuid(fields: dict) -> str | None:
+    value = fields.get("frame_uuid")
+    if value in (None, ""):
+        return None
+    try:
+        return str(uuid.UUID(str(value)))
+    except ValueError:
+        raise IngestError("frame_uuid must be a UUID")
+
+
+def _already_stored(db_path, frame_uuid: str) -> dict | None:
+    """The stored result for a frame that was uploaded before, or None."""
+    with connect(db_path) as conn:
+        row = conn.execute("SELECT * FROM images WHERE uuid = ?", (frame_uuid,)).fetchone()
+        if row is None:
+            return None
+        hazards = conn.execute(
+            """SELECT h.id, h.uuid, h.category, h.severity, d.confidence, d.detection_status
+               FROM detections d JOIN hazards h ON h.id = d.hazard_id
+               WHERE d.image_id = ? ORDER BY d.id""", (row["id"],)).fetchall()
+    return {"image": row_to_dict(row), "frame": None, "hazards": [dict(h) for h in hazards],
+            "duplicate": True}
 
 
 def ingest_frame(config: dict, pipeline: InspectionPipeline, inspection_id: int,
@@ -130,10 +171,22 @@ def ingest_frame(config: dict, pipeline: InspectionPipeline, inspection_id: int,
         if conn.execute("SELECT 1 FROM inspections WHERE id = ?", (inspection_id,)).fetchone() is None:
             raise IngestError("inspection not found", 404)
 
+    # A drone on a weak link sends a frame again when it gets no answer. If it
+    # names its frames, the second copy is recognized and nothing is stored or
+    # counted twice.
+    frame_uuid = _frame_uuid(fields)
+    if frame_uuid:
+        stored_before = _already_stored(db_path, frame_uuid)
+        if stored_before is not None:
+            log.info("inspection %d: frame %s was already stored, ignoring the repeat",
+                     inspection_id, frame_uuid[:8])
+            return stored_before
+
     image = decode_image(data, filename)
     captured_at = parse_time(fields.get("captured_at"))
     telemetry = telemetry_from_fields(fields, captured_at)
-    result = pipeline.process(image, captured_at, telemetry, force=_bool(fields, "force", False))
+    result = pipeline.process(image, captured_at, telemetry, force=_bool(fields, "force", False),
+                              frame_uuid=frame_uuid)
 
     folder = Path(config["UPLOAD_DIR"]) / str(inspection_id)
     ext = Path(filename).suffix.lower() or ".jpg"
@@ -178,6 +231,14 @@ def ingest_frame(config: dict, pipeline: InspectionPipeline, inspection_id: int,
             conn.execute("UPDATE inspections SET status = 'in_progress', updated_at = CURRENT_TIMESTAMP "
                          "WHERE id = ? AND status = 'pending'", (inspection_id,))
             image_row = row_to_dict(conn.execute("SELECT * FROM images WHERE id = ?", (image_id,)).fetchone())
+    except sqlite3.IntegrityError:
+        for path in written:
+            path.unlink(missing_ok=True)
+        # two copies of the same frame arrived at once and the other one won
+        stored_before = _already_stored(db_path, frame_uuid) if frame_uuid else None
+        if stored_before is None:
+            raise
+        return stored_before
     except Exception:
         for path in written:
             path.unlink(missing_ok=True)
@@ -185,4 +246,4 @@ def ingest_frame(config: dict, pipeline: InspectionPipeline, inspection_id: int,
 
     log.info("inspection %d: frame %s -> %d defect(s)%s", inspection_id, result.frame_uuid[:8],
              len(result.defects), f" (skipped: {result.skipped_reason})" if result.skipped_reason else "")
-    return {"image": image_row, "frame": frame, "hazards": hazards}
+    return {"image": image_row, "frame": frame, "hazards": hazards, "duplicate": False}

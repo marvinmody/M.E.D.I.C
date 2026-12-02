@@ -124,18 +124,19 @@ class InspectionPipeline:
 
     def process(self, image: np.ndarray, captured_at: float | None = None,
                 telemetry: TelemetryLog | TelemetrySample | None = None,
-                force: bool = False) -> FrameResult:
+                force: bool = False, frame_uuid: str | None = None) -> FrameResult:
         """Run one frame through the whole chain.
 
         Frames that fail the quality gate are returned with no defects and a
-        skipped_reason, unless force=True.
+        skipped_reason, unless force=True. frame_uuid lets the camera side
+        name the frame, so a repeated upload can be recognized.
         """
         image = check_array(image)
         h, w = image.shape[:2]
         quality = assess_quality(image)
         fix = associate(telemetry, captured_at) if telemetry is not None else \
             Fix(None, None, "unavailable", "no telemetry")
-        result = FrameResult(str(uuid.uuid4()), captured_at, w, h, quality,
+        result = FrameResult(frame_uuid or str(uuid.uuid4()), captured_at, w, h, quality,
                              self.detector_info(), 0.0, fix)
         if not quality.ok and not force:
             result.skipped_reason = ", ".join(quality.issues)

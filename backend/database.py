@@ -62,6 +62,27 @@ CREATE TABLE IF NOT EXISTS images (
     defect_count INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Every detection in every photo. A hazard keeps only its clearest view, so
+-- this table is what records each separate sighting. It is also what the
+-- dataset export reads: box, class and the operator's verdict on the hazard.
+CREATE TABLE IF NOT EXISTS detections (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    uuid TEXT NOT NULL UNIQUE,
+    image_id INTEGER NOT NULL REFERENCES images(id),
+    hazard_id INTEGER REFERENCES hazards(id),
+    category TEXT NOT NULL,
+    confidence REAL,
+    detection_status TEXT,
+    bbox TEXT NOT NULL,
+    length_m REAL,
+    width_m REAL,
+    area_m2 REAL,
+    severity TEXT,
+    latitude REAL,
+    longitude REAL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 """
 
 # Added after the first prototype.
@@ -127,6 +148,18 @@ def initialize_database(path) -> None:
             conn.execute(f"CREATE UNIQUE INDEX IF NOT EXISTS idx_{table}_uuid ON {table}(uuid)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_hazards_inspection ON hazards(inspection_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_images_inspection ON images(inspection_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_detections_image ON detections(image_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_detections_hazard ON detections(hazard_id)")
+        # databases from before the detections table: each stored hazard still
+        # has the box of its clearest view, so keep that as its one sighting
+        conn.execute(
+            """INSERT INTO detections (uuid, image_id, hazard_id, category, confidence, detection_status,
+                                       bbox, length_m, width_m, area_m2, severity, latitude, longitude)
+               SELECT 'legacy-' || h.uuid, h.image_id, h.id, h.category, h.confidence, h.detection_status,
+                      h.bbox, h.length_m, h.width_m, h.area_m2, h.severity, h.latitude, h.longitude
+               FROM hazards h
+               WHERE h.image_id IS NOT NULL AND h.bbox IS NOT NULL
+                 AND NOT EXISTS (SELECT 1 FROM detections d WHERE d.hazard_id = h.id)""")
 
 
 def row_to_dict(row: sqlite3.Row | None) -> dict | None:

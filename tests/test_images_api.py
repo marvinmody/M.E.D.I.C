@@ -151,3 +151,52 @@ def test_operator_review_updates_hazard(client, inspection, make_scene, jpeg_byt
     assert client.patch(f"/hazards/{hazard['id']}", json={"review_status": "maybe"}).status_code == 400
     summary = client.get(f"/inspections/{inspection}").get_json()["summary"]
     assert summary["hazards"] == 0  # dismissed hazards are not counted
+
+
+# ---- data collection: every sighting kept, uploads safe to repeat
+
+def test_every_sighting_is_stored(client, inspection, make_scene, jpeg_bytes):
+    data = jpeg_bytes(make_scene(11, potholes=2, cracks=0, shadow=False, paint=False).image)
+    first = upload(client, inspection, data, **telemetry()).get_json()
+    upload(client, inspection, data, **telemetry(captured_at=1_800_000_002.0))
+    hazard = client.get(f"/inspections/{inspection}/hazards").get_json()[0]
+    detail = client.get(f"/hazards/{hazard['id']}").get_json()
+    assert detail["observations"] == 2 and len(detail["sightings"]) == 2
+    assert len({s["image_id"] for s in detail["sightings"]}) == 2
+
+    boxes = client.get(f"/images/{first['image']['id']}").get_json()["detections"]
+    assert len(boxes) == first["image"]["defect_count"]
+    assert all(len(b["bbox"]) == 4 and b["hazard_id"] for b in boxes)
+
+
+def test_repeated_upload_with_frame_uuid_stores_once(client, inspection, make_scene, jpeg_bytes, app):
+    data = jpeg_bytes(make_scene(11, potholes=2, cracks=0, shadow=False, paint=False).image)
+    frame = "6f0d3c1e-8a52-4b7a-9d55-0c3a5b1e2f10"
+    first = upload(client, inspection, data, frame_uuid=frame, **telemetry())
+    again = upload(client, inspection, data, frame_uuid=frame, **telemetry())
+    assert first.status_code == 201 and again.status_code == 200
+    assert again.get_json()["duplicate"] is True
+    assert again.get_json()["image"]["id"] == first.get_json()["image"]["id"]
+    assert len(again.get_json()["hazards"]) == len(first.get_json()["hazards"])
+
+    assert len(client.get(f"/inspections/{inspection}/images").get_json()) == 1
+    hazards = client.get(f"/inspections/{inspection}/hazards").get_json()
+    assert all(h["observations"] == 1 for h in hazards)
+    files = list((Path(app.config["UPLOAD_DIR"]) / str(inspection)).iterdir())
+    assert len(files) == 2  # one original, one annotated
+
+
+def test_bad_frame_uuid_rejected(client, inspection, make_scene, jpeg_bytes):
+    data = jpeg_bytes(make_scene(11).image)
+    assert upload(client, inspection, data, frame_uuid="not-a-uuid").status_code == 400
+
+
+def test_stats_counts_what_is_stored(client, inspection, make_scene, jpeg_bytes):
+    upload(client, inspection, jpeg_bytes(make_scene(11, potholes=2, cracks=0).image), **telemetry())
+    hazards = client.get(f"/inspections/{inspection}/hazards").get_json()
+    client.patch(f"/hazards/{hazards[0]['id']}", json={"review_status": "confirmed"})
+    stats = client.get("/stats").get_json()
+    assert stats["images"]["total"] == 1 and stats["images"]["with_gps"] == 1
+    assert stats["detections"] == len(hazards)
+    assert stats["hazards"]["by_review_status"]["confirmed"] == 1
+    assert stats["training_labels"]["confirmed_sightings"] == 1
