@@ -568,7 +568,8 @@ input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); out
 .detail-media img {
   display: block;
   width: 100%;
-  max-height: 190px;
+  /* a set height, so the facts and buttons below don't jump when the picture arrives */
+  height: 190px;
   object-fit: contain;
   border-radius: var(--r-xs);
   background: var(--panel);
