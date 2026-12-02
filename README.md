@@ -1,84 +1,111 @@
-# M.E.D.I.C
+# MEDIC
 
 **Monitoring and Early Detection Infrastructure Crafter**
 
-MEDIC is our senior design project at Stevens. A drone flies over a road, a
-camera on a Raspberry Pi takes pictures, and software finds potholes and
-cracks, estimates how bad they are, works out where they are on the ground
-and sends the results to a dashboard that a city maintenance crew could use.
+A drone flies over a road and photographs it. MEDIC finds the potholes and
+cracks in those photos, measures them, grades how bad they are, works out
+where they are on the ground and keeps everything in a database that a road
+crew can work from.
 
-This repository is the software side. The drone and payload are still being
-built, so everything here can be run on a laptop. The demo flight is
-simulated over generated road images, and real road photos go through a
-YOLO model we trained on about 30,000 labeled street photos from RDD2022, a
-public road damage dataset. The code is organized around the test cases in our Milestone
-2.4 test plan, and the automated tests are named after those test IDs.
+This is the software for our senior design project at Stevens Institute of
+Technology. The drone is still being built, so everything here also runs on a
+laptop with a simulated flight.
 
 ![MEDIC dashboard after a simulated flight along Hudson St](docs/dashboard.jpg)
 
-## What it does
+## Contents
 
-Each camera frame goes through the same steps:
+- [How it works](#how-it-works)
+- [Features](#features)
+- [What is real and what is simulated](#what-is-real-and-what-is-simulated)
+- [Quick start](#quick-start)
+- [Usage](#usage)
+- [The model](#the-model)
+- [Project layout](#project-layout)
+- [API](#api)
+- [Configuration](#configuration)
+- [Tests](#tests)
+- [Roadmap](#roadmap)
+- [Credits](#credits)
 
-1. The image is checked. Empty, corrupt or unsupported files are rejected,
-   and frames that are blurry, too dark or overexposed are kept on record but
-   not analyzed (SG-01, SG-02).
-2. A detector looks for potholes and cracks. Real photos go to a YOLOv8n
-   model trained on RDD2022. The simulated flight uses a hand-tuned OpenCV
-   detector, because it was built for the generated images and the model
-   has never seen anything like them. If a model file is broken the system
-   falls back to the OpenCV one instead of stopping (SG-04 to SG-06, MM-05).
-3. The defect is measured in meters using the drone's altitude and the
-   camera's field of view, then graded low, moderate or high. Detection
-   confidence and severity are kept separate (SG-07, SG-08).
-4. The frame is matched to the GPS sample closest in time and the defect is
-   placed on the map from its position in the image, so the location is the
-   defect and not the drone. Missing or stale GPS is flagged, never filled in
-   with zeros (SG-09, SG-10).
-5. The record is stored in SQLite. If the same defect shows up in the next
-   frame it is merged into one record with a sighting count (SG-11, SG-12).
+## How it works
 
-From there the dashboard shows what happened to the photos (how many were
-taken, usable, had defects, and how many hazards came out of it), the route
-and hazards on a map, the photos the camera took, and a repair list sorted
-worst first, where an operator can confirm, dismiss or regrade each hazard.
-Severity has a sign shape as well as a color, an octagon for high, a diamond
-for moderate and a circle for low, so it reads in print and for color-blind
-viewers. Each inspection has a printable
-report and can be exported as GeoJSON or KML. Records can also be pushed to
-a second MEDIC server standing in for the cloud database, and retries never
-create duplicates.
+```text
+camera frame + GPS
+      |
+  quality check      blurry, dark or broken photos are kept on record but not analyzed
+      |
+  detection          YOLOv8 finds potholes and cracks, each with a confidence
+      |
+  measurement        pixels become meters using the flying height and camera angle
+      |
+  severity           low, moderate or high from the real size
+      |
+  location           the defect's own position, not the drone's
+      |
+  database           one record per defect, repeat sightings merged
+      |
+  dashboard, report, remote database
+```
 
-## What is not real yet
+The same code runs on the drone's Raspberry Pi and on a laptop. On the drone
+it stores records locally and pushes them to a remote server in the
+background, so a dropped connection never loses anything.
 
-We want to be upfront about this since it matters for the test plan:
+## Features
 
-- The demo flight's road images are synthetic. They look like asphalt with
-  dark potholes and thin cracks, plus shadows, lane paint and grass to make
-  detection harder. The OpenCV detector was tuned on them and does not work
-  on real photos (2.9% recall on RDD2022).
-- The YOLO model is trained on RDD2022, not on our own footage. Those photos
-  come from cars, motorbikes and one drone set in China, at heights and
-  angles that aren't ours, and they have no GPS or altitude. Our own data
-  collection is scheduled for March 2027, and the model should be fine-tuned
-  on it then. The weights aren't committed; see below for how to train them.
-- The model finds about half of the labeled defects at best (see the results
-  below), well short of the proposed 90% recall.
-- Severity thresholds are our proposal and still need team approval. Depth
-  can't be measured from a single aerial photo, so potholes are graded by
-  their largest dimension and cracks by visible length.
-- Nothing runs on the Raspberry Pi or the AI HAT+ yet, and telemetry comes
-  from the simulator, not MAVLink.
+**Detection**
+- YOLOv8n trained on about 21,000 real road photos from RDD2022
+- Confidence cut-offs chosen per model from validation data instead of guessed
+- Anything the model is unsure about is kept but flagged for a person to check
+- Falls back to a built-in OpenCV detector if a model file is missing or broken
 
-Numbers from the synthetic data only show that the software works. The
-RDD2022 numbers are real, but they come from someone else's cameras and
-labels, so they are a starting point rather than evidence for SYS-NFR-1.
+**Measurement and location**
+- Size in meters from altitude and camera angle, with the rule used shown next to the grade
+- Each photo is matched to the GPS reading closest in time, and stale or missing GPS is flagged, never replaced with zeros
+- The same defect seen in overlapping photos becomes one record with a sighting count
 
-## Running the demo
+**Database**
+- Every photo, every detection box and every hazard is stored, with checksums
+- An operator confirms, dismisses or regrades each hazard
+- Confirmed hazards can be exported as a labeled dataset to train the next model
+- Uploads are safe to repeat: a frame sent twice is stored once
+
+**Drone link**
+- An on-board loop reads the camera at a fixed rate through a bounded queue and logs every skipped frame
+- Frames that can't be delivered wait on disk and go out on the next run
+- Records and photos sync to a remote server in the background, and each record keeps four timestamps so the 30 second requirement can be measured
+- Both sides can be compared by checksum to prove nothing was changed on the way
+
+**Dashboard**
+- A map of the flight and the hazards, a repair list sorted worst first, and the photos
+- A step by step view of how any photo was processed
+- Printable report, GeoJSON and KML exports
+
+## What is real and what is simulated
+
+| Part | Status |
+| --- | --- |
+| Processing, measuring, mapping, storage, sync | Real, and covered by tests |
+| Detection model | Real. Trained and tested on RDD2022 road photos |
+| Demo flight | Simulated. Real coordinates on Hudson St, generated road images |
+| Our own drone footage | Not yet. Data collection is planned for March 2027 |
+| Raspberry Pi, AI accelerator, flight controller | Not yet. The MAVLink reader is written but untested on hardware |
+| Severity thresholds | Proposed, waiting for team approval |
+
+Two things to keep in mind when reading any number in this repo. RDD2022 was
+shot from cars, motorbikes and one drone in China, so it is not our camera or
+our altitude. And numbers from the simulated flight only show that the
+software works. Neither is evidence yet for the 80% accuracy requirement
+(SYS-NFR-1).
+
+## Quick start
 
 You need Python 3.10 or newer.
 
 ```bash
+git clone https://github.com/marvinmody/M.E.D.I.C.git
+cd M.E.D.I.C
 python -m venv .venv
 .venv\Scripts\activate          # Windows
 source .venv/bin/activate       # macOS / Linux
@@ -86,98 +113,133 @@ pip install -r requirements.txt
 python backend/main.py
 ```
 
-Open http://127.0.0.1:5000 and click **Fly demo mission**. The simulator
-builds a road, flies 80 m along Hudson Street next to campus at 8 m altitude
-and sends each frame through the pipeline while the dashboard updates. Three
-problems are injected on purpose: one motion blurred frame, one frame during a
-GPS dropout and one with stale telemetry. In the photo strip they show up as
-"Blurry", "no GPS" and "stale GPS", and any hazard found in the last two has
-its location flagged.
+Open http://127.0.0.1:5000 and click **Fly demo mission**.
 
-The map tiles and the Barlow font load from the internet. Without a
-connection the map area shows a message and everything else still works.
+That runs with the built-in OpenCV detector and needs nothing else. To use
+the trained model on real photos, see [The model](#the-model).
 
-Click any photo and then **See every step** to open the walkthrough. It re-runs that frame and shows each step with the picture the
-software actually worked from: the quality check, the road surface mask, the
-pothole and crack maps, which detections were kept and why, the measurement,
-where it lands on the map and the database record it became. The arrow keys
-move between steps, which makes it easy to talk through during a demo.
-`docs/demo-script.md` has a suggested order for a five minute demo.
+## Usage
 
-The same flight can be run from a second terminal, which is closer to how
-the Pi will talk to the server:
+### Demo flight
 
-```bash
-python scripts/run_mission.py
-```
+**Fly demo mission** builds a stretch of road, flies 80 m along Hudson Street
+at 8 m and sends each photo through the pipeline while the dashboard updates.
+Three faults are injected on purpose: a blurred photo, a GPS dropout and a
+stale GPS reading. They show up in the photo strip, and any hazard found
+during the last two has its position flagged.
 
-It prints what happened to each frame and, because the simulator knows where
-it put every defect, how far off the stored positions are. On our machines
-that is usually around 0.4 m on average.
+Select a hazard, then **See how it was found**, to step through what the
+software did with that photo. `docs/demo-script.md` has a talk track for a six
+minute demo.
 
-## Running it with the trained model
+### Your own photos
 
-The model needs PyTorch and Ultralytics (`pip install -r requirements-yolo.txt`,
-plus a CUDA build of PyTorch if you have an NVIDIA GPU). Train it once as
-described under "Training on real road photos", then:
+Create an inspection in the sidebar and drop photos into **Add road photos**.
+If you know where and how high they were taken, fill that in first. Without a
+height the size can't be measured, so severity comes back as uncertain.
+
+From the command line:
 
 ```bash
-MEDIC_DETECTOR=models/rdd2022-yolov8n.pt python backend/main.py
-python scripts/load_real_samples.py
-```
-
-The second command uploads 12 drone photos from the RDD2022 test split, which
-the model never saw in training, into a new inspection and prints what was
-labeled next to what was found. Those photos have no GPS or altitude, so the
-hazards have no map position and no size, and they all come back as
-"uncertain" and flagged for a second look. The demo flight still uses the
-OpenCV detector unless `MEDIC_DEMO_DETECTOR` says otherwise.
-
-## Using your own photos
-
-Create an inspection in the dashboard and drop photos into "Add road photos".
-If you know the GPS position and altitude, open "Add where and how high these
-photos were taken" first.
-Without altitude the size can't be measured, so severity comes back as
-uncertain and the hazard is flagged for review.
-
-The API works the same way:
-
-```bash
-curl -X POST http://127.0.0.1:5000/inspections -H "Content-Type: application/json" -d "{\"location\": \"Hudson St, Hoboken\"}"
+curl -X POST http://127.0.0.1:5000/inspections -H "Content-Type: application/json" \
+  -d "{\"location\": \"Hudson St, Hoboken\"}"
 
 curl -X POST http://127.0.0.1:5000/inspections/1/images \
   -F image=@frame.jpg -F latitude=40.7436 -F longitude=-74.0279 \
   -F altitude_m=8 -F heading_deg=13 -F tilt_deg=0
 ```
 
-To run the detector on a folder without the server:
+### On the drone
+
+Start the backend on the Pi, then the capture loop:
 
 ```bash
-python scripts/detect_image.py path/to/photos --out data/generated/detections
+python backend/main.py
+python scripts/onboard.py --source 0 --telemetry flight.jsonl --location "Hudson St"
 ```
 
-## Evaluating a detector
+`--source` is a camera number, a video file, a stream URL or a folder of
+images. `--telemetry` is a file that gets one JSON line per GPS reading:
+
+```json
+{"timestamp": 1800000000.0, "lat": 40.7449, "lon": -74.0256, "alt_m": 8.0, "heading_deg": 13.0, "tilt_deg": 0.0, "fix": true}
+```
+
+or `mavlink:udp:127.0.0.1:14550` to read the flight controller directly
+(needs `pip install pymavlink`, and has not been tried on the Pixhawk yet).
+
+The loop takes 10 frames per second by default and lets at most 10 wait. If
+the Pi falls behind, new frames are skipped and counted rather than piling
+up. Every 5 seconds it writes frames in, processed and skipped, queue depth,
+latency, memory and CPU to `logs/MEDIC_SG-14_<date>_Trial01_ProcessingLog.csv`.
+
+To load test it on a bench without a camera:
 
 ```bash
 python scripts/generate_samples.py --count 100 --out data/generated/eval
-python scripts/evaluate.py --data data/generated/eval
+python scripts/onboard.py --source data/generated/eval/images --fps 10 --loop --duration 600
 ```
 
-The evaluation follows Section XII.C of the test plan: one-to-one matching at
-IoU 0.5, classification accuracy, precision, recall, F1, the false positive
-rate on defect-free images, a confusion matrix, severity agreement and a
-breakdown by condition (shadows, lane paint and so on). Results are saved as
-`MEDIC_MM-02_<date>_Trial01_<detector>_Evaluation.json` with the detector
-version, thresholds, dataset checksum and git commit.
+### Syncing to a remote database
 
-For reference, the OpenCV detector on 100 synthetic images currently gets
-88% precision and 86% recall overall (95% recall on potholes, 75% on cracks)
-and has a 3.7% false positive rate on defect-free images. Recall is under the
-proposed 90% target, mostly because cracks get split up where they cross lane
-paint or run into a pothole.
+Run a second copy of the backend as the remote side, then point the first one
+at it:
 
-## Training on real road photos
+```bash
+python backend/main.py --port 5001 --db backend/remote.db --uploads backend/remote_uploads
+
+MEDIC_REMOTE_URL=http://127.0.0.1:5001 python backend/main.py
+```
+
+With `MEDIC_REMOTE_URL` set, anything pending is pushed every 10 seconds.
+Hazard records go first, then photos with their detections. The remote side
+checks each photo against its checksum before storing it. To push by hand or
+check that both sides match:
+
+```bash
+python scripts/sync_records.py --remote http://127.0.0.1:5001
+python scripts/sync_records.py --remote http://127.0.0.1:5001 --verify
+```
+
+Each record keeps when it was classified, stored, sent and confirmed.
+`GET /sync/status` reports the average and longest time from classification
+to confirmed remote storage, and how many took over 30 seconds.
+
+### Turning reviews into training data
+
+Every hazard an operator confirms or dismisses is a label. Export them:
+
+```bash
+python scripts/export_dataset.py
+```
+
+This writes a dataset to `data/collected/<date>/` in the layout the training
+script reads. Confirmed hazards become labels, dismissed ones are left out,
+and a photo with anything unreviewed is skipped. Whole inspections go to
+either the training or the validation side so the same pothole never ends up
+in both. Defects the model missed completely are not in the database, so
+those still need to be drawn in a labeling tool.
+
+## The model
+
+### Results
+
+On the 4,561 RDD2022 test photos the model never saw, matched one-to-one at
+IoU 0.5:
+
+| Detector | Precision | Recall | Pothole recall | Crack recall | False alarms on clean photos |
+| --- | --- | --- | --- | --- | --- |
+| OpenCV baseline (1,500 photo subset) | 0.2% | 2.9% | 1.6% | 3.3% | 100% |
+| YOLOv8n, reported detections | 85% | 31% | 49% | 26% | 2.0% |
+| YOLOv8n, including flagged for review | 73% | 51% | 63% | 48% | 9.4% |
+
+Reported means confidence of 0.50 or more, flagged for review means 0.30 to
+0.50. The model rarely raises a false alarm and almost never confuses a
+pothole with a crack, but it misses about half of what is labeled, mostly
+cracks. That is well short of the proposed 90% recall. The weights are not in
+the repo, so train them as below.
+
+### Training
 
 ```bash
 pip install -r requirements-yolo.txt
@@ -186,67 +248,128 @@ python scripts/train_yolo.py --data data/rdd2022/data.yaml --base yolov8n.pt \
     --epochs 12 --batch 32 --name rdd2022-yolov8n
 ```
 
-`prepare_rdd2022.py` downloads RDD2022 (Arya et al., CC BY-SA 4.0) from the
-YOLO export on Hugging Face, skipping Norway, whose photos are 80% of the
-download. That leaves 21,161 training, 4,502 validation and 4,561 test photos
-from Japan, India, the US, Czechia and China, about 2.3 GB in `data/rdd2022/`.
-It also writes the test split in the format `evaluate.py` reads, with the
-three crack types merged into one crack class.
+`prepare_rdd2022.py` downloads RDD2022 (about 2.3 GB without Norway) and
+writes 21,161 training, 4,502 validation and 4,561 test photos. Twelve epochs
+take about an hour on an RTX 4060 laptop GPU. If a run is interrupted,
+`--resume data/generated/runs/<name>/weights/last.pt` continues it.
 
-We started from the official YOLOv8n weights. Twelve epochs took about an hour
-on an RTX 4060 laptop GPU and reached 0.60 mAP50 on the validation split, still
-rising when it stopped, so more epochs would likely help. If a run gets
-interrupted, `--resume data/generated/runs/<name>/weights/last.pt` picks it up
-where it left off, and `--workers 2` keeps memory use down on a 16 GB machine.
+Each run saves the weights and a JSON record of the dataset checksum, seed,
+settings and library versions next to them.
 
-Each run saves the weights plus a JSON file recording the dataset checksum,
-seed, settings and weight checksum (MM-01). Only load `.pt` files we trained
-ourselves or got from a source we trust, since they are Python pickles. See
-`models/README.md`.
+### Choosing the confidence cut-offs
 
-To evaluate on the test photos the model never saw:
+```bash
+python scripts/calibrate_thresholds.py --model models/rdd2022-yolov8n.pt --data data/rdd2022 --write
+```
+
+This runs the model over the validation photos and picks the lowest cut-off
+where reported detections are still right at least 80% of the time and at
+most 5% of defect-free photos get a false alarm. The values are saved next to
+the weights and used from then on.
+
+### Evaluating
 
 ```bash
 python scripts/evaluate.py --data data/rdd2022 --annotations test_annotations.json \
     --detector models/rdd2022-yolov8n.pt
 ```
 
-Results on the 4,561 test photos, matched one-to-one at IoU 0.5:
+Prints classification accuracy, precision, recall, F1, mAP@0.5,
+mAP@0.5:0.95, the false alarm rate on defect-free photos, a confusion matrix
+and a breakdown by country, and saves it all as
+`MEDIC_MM-02_<date>_Trial01_<detector>_Evaluation.json` with the model
+checksum, thresholds and git commit.
 
-| Detector | Precision | Recall | Pothole recall | Crack recall | False alarms on clean photos |
-| --- | --- | --- | --- | --- | --- |
-| OpenCV baseline (1,500 photo subset) | 0.2% | 2.9% | 1.6% | 3.3% | 100% |
-| YOLOv8n, reported detections only | 85% | 31% | 49% | 26% | 2.0% |
-| YOLOv8n, including ones flagged for review | 73% | 51% | 63% | 48% | 9.4% |
-
-"Reported" means a confidence of at least 0.50. "Flagged for review" adds the
-ones between 0.30 and 0.50 that the dashboard marks for a second look. On the
-377 drone photos alone, recall is 33% and 57% for the two settings.
-
-The model rarely raises false alarms and almost never mixes up potholes and
-cracks (99.5% of matched detections get the right class), but that
-classification figure only counts defects it found, so it says little about
-SYS-NFR-1 on its own. Most of the misses are cracks, which are long and thin
-and hard to box consistently, in RDD2022's labels as much as in the model's
-output. The same model finds none of the synthetic potholes, which is why the
-demo flight keeps the OpenCV detector.
-
-`train_yolo.py` also works on any folder in the standard YOLO layout, including
-the synthetic set from `generate_samples.py`.
-
-## Syncing to a remote database
-
-Start a second server as the stand-in for the cloud, then push:
+### Running with the model
 
 ```bash
-python backend/main.py --port 5001 --db backend/remote.db
-python scripts/sync_records.py --remote http://127.0.0.1:5001
+MEDIC_DETECTOR=models/rdd2022-yolov8n.pt python backend/main.py
+python scripts/load_real_samples.py
 ```
 
-Records stay marked as pending until the remote side confirms them, so
-anything recorded while offline goes out on the next push. The dashboard
-server can also push on its own with `POST /sync/push` if `MEDIC_REMOTE_URL`
-is set.
+The second command loads 12 held-out drone photos into an inspection. The
+demo flight keeps the OpenCV detector, because the model has never seen
+generated images and finds nothing in them.
+
+Only load `.pt` files you trained yourself or got from a source you trust.
+They are Python pickles and can run code when loaded.
+
+## Project layout
+
+```text
+backend/
+  main.py           app setup and entry point
+  api.py            inspections, hazards, photos, reports, stats
+  ingest.py         stores an uploaded photo, its detections and hazards
+  sync.py           records and photos to a remote server, with verification
+  dataset.py        reviewed photos to a labeled dataset
+  missions.py       demo flight started from the dashboard
+  walkthrough.py    step by step view of one photo
+  database.py       SQLite schema and upgrades
+  templates/        dashboard, walkthrough and report pages
+  static/           CSS and JavaScript
+medic/
+  pipeline.py       runs one photo through every step
+  onboard.py        capture loop for the drone
+  detectors/        YOLO wrapper, OpenCV baseline, model loading
+  quality.py        input checks and image quality
+  camera.py         pixel to ground projection
+  severity.py       measurement and severity rules
+  geo.py            GPS matching, defect location, duplicate matching
+  metrics.py        evaluation metrics, mAP, threshold selection
+  reports.py        report summary, GeoJSON, KML
+  simulation.py     simulated flight
+  synthetic.py      generated road images
+  config.py         every threshold, with where it came from
+scripts/            command line tools used above
+tests/              pytest suite
+docs/               demo script and screenshot
+models/             weights go here (not committed)
+```
+
+## API
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET | `/health` | Status and the detectors in use |
+| GET | `/stats` | What the database holds and how much is reviewed |
+| GET, POST | `/inspections` | List or create inspections |
+| GET, PATCH | `/inspections/{id}` | One inspection, or update its status and notes |
+| GET | `/inspections/{id}/hazards` | Hazards for one inspection |
+| GET, POST | `/inspections/{id}/images` | List photos, or upload one with telemetry |
+| GET | `/inspections/{id}/report` | Printable report (`?format=json` for data) |
+| GET | `/inspections/{id}/export.geojson`, `export.kml` | Map exports |
+| GET, POST | `/hazards` | List hazards or add one by hand |
+| GET, PATCH | `/hazards/{id}` | One hazard with its sightings, or review it |
+| GET | `/hazards/{id}/crop.jpg` | Close-up of a hazard |
+| GET | `/images/{id}`, `/images/{id}/file` | Photo details with detections, and the image |
+| GET | `/frames/{id}` | Step by step page for one photo |
+| POST, GET | `/missions/demo`, `/missions/{id}` | Start a demo flight and follow it |
+| POST | `/sync/push`, `/sync/verify` | Send pending data, or compare with the remote side |
+| GET | `/sync/status` | Pending counts and upload times |
+| POST | `/sync/records`, `/sync/images`, `/sync/digests` | Receiving side of a sync |
+
+An upload can carry a `frame_uuid`. Sending the same one again returns the
+stored result instead of processing the photo twice. Severity is `low`,
+`moderate`, `high` or `uncertain`.
+
+## Configuration
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `MEDIC_DETECTOR` | `baseline` | `baseline` or a path to YOLO weights |
+| `MEDIC_DEMO_DETECTOR` | `baseline` | Detector for the demo flight, `same` to share `MEDIC_DETECTOR` |
+| `MEDIC_DEVICE` | automatic | `cpu` or `cuda:0` for the model |
+| `MEDIC_CONF_ACCEPT`, `MEDIC_CONF_REVIEW` | from the model, else 0.50 and 0.30 | Confidence cut-offs |
+| `MEDIC_DB` | `backend/medic.db` | SQLite file |
+| `MEDIC_UPLOAD_DIR` | `backend/uploads` | Where photos are stored |
+| `MEDIC_API_KEY` | not set | If set, write requests need an `X-API-Key` header |
+| `MEDIC_REMOTE_URL` | not set | Remote server to sync to |
+| `MEDIC_REMOTE_API_KEY` | not set | API key for that server |
+| `MEDIC_SYNC_INTERVAL` | `10` | Seconds between background pushes, `0` to turn them off |
+| `MEDIC_DEBUG` | off | `1` for Flask debug mode, never on a shared network |
+
+Image quality limits, severity rules and GPS timing are in `medic/config.py`.
 
 ## Tests
 
@@ -254,106 +377,45 @@ is set.
 pytest
 ```
 
-There are about 160 tests and they take around 30 seconds. Test names start
-with the test plan ID they cover, for example
-`test_mm06_invalid_hazard_requests_rejected` or
-`test_sg03_box_round_trip_under_2px`.
+About 190 tests, around 30 seconds. Test names start with the ID from our
+Milestone 2.4 test plan that they cover, for example
+`test_ja09_four_timestamps_and_latency`.
 
 | Test plan IDs | Covered in |
 | --- | --- |
-| SG-01, SG-02 | `tests/test_quality.py` |
-| SG-02, SG-03 | `tests/test_preprocess.py` |
-| SG-04, SG-16, MM-05 | `tests/test_models.py` |
-| SG-05, SG-06 | `tests/test_detector.py` |
-| SG-07, SG-08 | `tests/test_severity.py` |
-| SG-09, SG-10, SG-11 | `tests/test_geo.py` |
-| SG-12, SG-13 | `tests/test_pipeline.py`, `tests/test_images_api.py` |
-| MM-02, MM-03 (metric definitions) | `tests/test_metrics.py` |
-| MM-06 to MM-09, MM-13, MM-14, Table XXXVII | `tests/test_api.py` |
-| MM-10, JA-10, JA-12 | `tests/test_sync.py` |
-| MM-12, JY-11 | `tests/test_reports.py` |
-| SYS-03, SYS-04 (simulated) | `tests/test_simulation.py` |
+| SG-01, SG-02, SG-03 | `test_quality.py`, `test_preprocess.py` |
+| SG-04, SG-06, SG-16, MM-05 | `test_models.py` |
+| SG-05, SG-06 | `test_detector.py` |
+| SG-07, SG-08 | `test_severity.py` |
+| SG-09, SG-10, SG-11 | `test_geo.py` |
+| SG-12, SG-13 | `test_pipeline.py`, `test_images_api.py` |
+| SG-14, SG-15 | `test_onboard.py` |
+| MM-01 (data collection) | `test_dataset.py` |
+| MM-02, MM-03 (metric definitions) | `test_metrics.py` |
+| MM-06 to MM-09, MM-13, MM-14 | `test_api.py` |
+| MM-10, JA-09, JA-10, JA-12 | `test_sync.py` |
+| MM-12, JY-11 | `test_reports.py` |
+| SYS-03, SYS-04 (simulated) | `test_simulation.py` |
 
-Passing these on synthetic data does not mark a test as passed in the test
-register. Most of them still have to be repeated with real data and hardware.
+Passing here does not mark a test as passed in the test register. Most of
+them have to be repeated with real data and hardware.
 
-## Project layout
+## Roadmap
 
-```text
-backend/
-  main.py           app setup and entry point
-  api.py            inspections, hazards, images, reports
-  ingest.py         stores an uploaded frame and its hazards
-  missions.py       demo mission started from the dashboard
-  walkthrough.py    step by step view of how one frame was processed
-  sync.py           sending and receiving records between servers
-  database.py       SQLite schema and upgrades
-  logs.py           request and error logging
-  templates/        dashboard and report pages
-  static/           dashboard CSS and JS
-medic/
-  pipeline.py       runs one frame through every step
-  explain.py        re-runs a frame and renders what each step saw
-  quality.py        input validation and image quality checks
-  preprocess.py     letterbox resize for the model and the reverse mapping
-  detectors/        OpenCV baseline, YOLO wrapper, model loading
-  camera.py         pixel to ground projection
-  severity.py       measurement and severity rules
-  geo.py            GPS matching, defect location, duplicate matching
-  metrics.py        evaluation metrics
-  reports.py        report summary, GeoJSON and KML
-  synthetic.py      synthetic road images
-  simulation.py     simulated flight
-scripts/            command line tools described above
-tests/              pytest suite
-models/             model weights go here (not committed)
-```
+- Fly and label our own footage, then fine-tune the model on it
+- Convert the model for the AI HAT+ and measure speed and accuracy on the Pi
+- Try the MAVLink reader against the Pixhawk and calibrate the camera
+- Pick the hosted database for the remote side
+- Add logins before anyone outside the team uses the dashboard
+- Get the severity thresholds approved
 
-## API
+## Credits
 
-| Method | Endpoint | Purpose |
-| --- | --- | --- |
-| GET | `/health` | Status, and the detectors for photos and for the demo flight |
-| GET, POST | `/inspections` | List or create inspections |
-| GET, PATCH | `/inspections/{id}` | Inspection with summary, or update status and notes |
-| GET | `/inspections/{id}/hazards` | Hazards for one inspection |
-| GET, POST | `/inspections/{id}/images` | List frames, or upload a frame with telemetry |
-| GET | `/inspections/{id}/report` | Printable report (`?format=json` for data) |
-| GET | `/inspections/{id}/export.geojson` | GeoJSON export |
-| GET | `/inspections/{id}/export.kml` | KML export |
-| GET, POST | `/hazards` | List hazards or add one by hand |
-| GET, PATCH | `/hazards/{id}` | One hazard, or review it (confirm, dismiss, regrade) |
-| GET | `/hazards/{id}/crop.jpg` | Close-up of a detected hazard |
-| GET | `/images/{id}`, `/images/{id}/file` | Frame details and the original or annotated image |
-| GET | `/frames/{id}`, `/images/{id}/walkthrough` | Frame walkthrough page and its step data |
-| POST | `/missions/demo`, GET `/missions/{id}` | Start a simulated flight and follow it |
-| POST | `/sync/records` | Receive records (remote side) |
-| POST | `/sync/push`, GET `/sync/status` | Send pending records and check sync state |
+Built by the MEDIC senior design team at Stevens Institute of Technology.
 
-Severity is one of `low`, `moderate`, `high` or `uncertain`. The old value
-`medium` from the first version of the API is still accepted and stored as
-`moderate`.
-
-## Configuration
-
-| Variable | Default | What it does |
-| --- | --- | --- |
-| `MEDIC_DB` | `backend/medic.db` | SQLite file |
-| `MEDIC_UPLOAD_DIR` | `backend/uploads` | Where frames are stored |
-| `MEDIC_DETECTOR` | `baseline` | `baseline` or a path to YOLO weights, used for uploaded photos |
-| `MEDIC_DEMO_DETECTOR` | `baseline` | Detector for the simulated demo flight, `same` to use `MEDIC_DETECTOR` |
-| `MEDIC_API_KEY` | not set | If set, write requests need an `X-API-Key` header |
-| `MEDIC_REMOTE_URL` | not set | Server that `/sync/push` sends records to |
-| `MEDIC_REMOTE_API_KEY` | not set | API key for that server |
-| `MEDIC_DEBUG` | off | Set to `1` for Flask debug mode, never on a shared network |
-
-Thresholds for image quality, confidence, severity and GPS timing are in
-`medic/config.py`, with a note on where each value came from.
-
-## Next steps
-
-Collect and label our own roadway images in March, fine-tune the RDD2022
-model on them and evaluate it with the scripts above, then move the pipeline
-onto the Pi 5 with the AI HAT+ and read telemetry from the Pixhawk over MAVLink instead of the
-simulator. On the server side the remote database still has to be picked,
-and the dashboard needs logins before anyone outside the team uses it.
+The model is trained on RDD2022: Arya, Maeda, Ghosh, Toshniwal and Sekimoto,
+"RDD2022: A multi-national image dataset for automatic Road Damage
+Detection", 2022, licensed CC BY-SA 4.0. Detection uses
+[Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics). Maps are
+[Leaflet](https://leafletjs.com) with tiles from
+[OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
