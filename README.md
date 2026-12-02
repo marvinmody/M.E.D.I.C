@@ -78,6 +78,8 @@ background, so a dropped connection never loses anything.
 - Both sides can be compared by checksum to prove nothing was changed on the way
 
 **Dashboard**
+- Starts on adding your own photos, which are analyzed one at a time while you watch. The demo flight is one click away
+- Photos without GPS open large with the damage outlined, where a flight would show its map
 - The pipeline as five numbered steps, each with a chart of how its count built up over the flight, photo by photo
 - A map of the flight and the hazards, a repair list sorted worst first, and the photos
 - A step by step view of how any photo was processed
@@ -115,12 +117,43 @@ pip install -r requirements.txt
 python backend/main.py
 ```
 
-Open http://127.0.0.1:5000 and click **Fly demo mission**.
+Open http://127.0.0.1:5000. The first screen is for adding your own road
+photos. To watch everything work without any, click **Fly demo mission**.
 
-That runs with the built-in OpenCV detector and needs nothing else. To use
-the trained model on real photos, see [The model](#the-model).
+The demo needs nothing else. Real photos need the trained model, which is not
+in the repo. Once it is in `models/` the server picks it up by itself, see
+[The model](#the-model). Until then the first screen says no model is loaded.
 
 ## Usage
+
+### Your own photos
+
+Drop photos on the first screen, or choose them, and click **Analyze**. A
+name is optional. If you know where and how high they were taken, open "Add
+where and how high" and fill that in first. Without a height the size can't
+be measured, so severity comes back as uncertain.
+
+The inspection opens right away and fills in one photo at a time. Each photo
+is shown large with what was found outlined: red for a pothole, blue for a
+crack, dashed yellow for anything the model was unsure about. Under it are
+the other photos, the counts for each step, and the repair list. With no
+sizes to compare, the repair list shows how sure the model is instead. **Add
+photos** at the top of an inspection puts more into it, and photos dropped
+anywhere on the page are taken in too. Everything is saved to the database
+as it is analyzed.
+
+Photos that come with GPS get the same map view as a flight.
+
+From the command line:
+
+```bash
+curl -X POST http://127.0.0.1:5000/inspections -H "Content-Type: application/json" \
+  -d "{\"location\": \"Hudson St, Hoboken\"}"
+
+curl -X POST http://127.0.0.1:5000/inspections/1/images \
+  -F image=@frame.jpg -F latitude=40.7436 -F longitude=-74.0279 \
+  -F altitude_m=8 -F heading_deg=13 -F tilt_deg=0
+```
 
 ### Demo flight
 
@@ -133,23 +166,6 @@ during the last two has its position flagged.
 Select a hazard, then **See how it was found**, to step through what the
 software did with that photo. `docs/demo-script.md` has a talk track for a six
 minute demo.
-
-### Your own photos
-
-Create an inspection in the sidebar and drop photos into **Add road photos**.
-If you know where and how high they were taken, fill that in first. Without a
-height the size can't be measured, so severity comes back as uncertain.
-
-From the command line:
-
-```bash
-curl -X POST http://127.0.0.1:5000/inspections -H "Content-Type: application/json" \
-  -d "{\"location\": \"Hudson St, Hoboken\"}"
-
-curl -X POST http://127.0.0.1:5000/inspections/1/images \
-  -F image=@frame.jpg -F latitude=40.7436 -F longitude=-74.0279 \
-  -F altitude_m=8 -F heading_deg=13 -F tilt_deg=0
-```
 
 ### On the drone
 
@@ -285,9 +301,15 @@ checksum, thresholds and git commit.
 ### Running with the model
 
 ```bash
-MEDIC_DETECTOR=models/rdd2022-yolov8n.pt python backend/main.py
+python backend/main.py
 python scripts/load_real_samples.py
 ```
+
+The server looks in `models/` for models saved by `train_yolo.py` and uses
+the one with the best validation score. A `.pt` file without the JSON record
+that training writes next to it is never picked. Set `MEDIC_DETECTOR` to a
+path to choose one yourself, or to `baseline` for the OpenCV detector. The
+top bar and the first screen say which one is in use.
 
 The second command loads 12 held-out drone photos into an inspection. The
 demo flight keeps the OpenCV detector, because the model has never seen
@@ -359,7 +381,7 @@ stored result instead of processing the photo twice. Severity is `low`,
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `MEDIC_DETECTOR` | `baseline` | `baseline` or a path to YOLO weights |
+| `MEDIC_DETECTOR` | `auto` | `auto` (best trained model in `models/`, else the OpenCV baseline), `baseline`, or a path to YOLO weights |
 | `MEDIC_DEMO_DETECTOR` | `baseline` | Detector for the demo flight, `same` to share `MEDIC_DETECTOR` |
 | `MEDIC_DEVICE` | automatic | `cpu` or `cuda:0` for the model |
 | `MEDIC_CONF_ACCEPT`, `MEDIC_CONF_REVIEW` | from the model, else 0.50 and 0.30 | Confidence cut-offs |
