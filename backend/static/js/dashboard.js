@@ -849,9 +849,10 @@ function renderViewer() {
   $("map-panel").hidden = !mapped;
   $("view-panel").hidden = mapped;
   // A flight reads top down as steps, map, lists, photos. Photos on their own
-  // read better with the photo first: what was found is right there in it.
+  // read better with the photo first, since what was found is right there in
+  // it, then the repair list to review, and the counts last.
   const root = $("inspection");
-  const wanted = mapped ? ["steps-panel", "where", "lists", "photos-panel"] : ["where", "photos-panel", "steps-panel", "lists"];
+  const wanted = mapped ? ["steps-panel", "where", "lists", "photos-panel"] : ["where", "photos-panel", "lists", "steps-panel"];
   const now = [...root.children].map((el) => el.id).filter((id) => wanted.includes(id));
   if (now.join() !== wanted.join()) wanted.forEach((id) => root.appendChild($(id)));
   if (mapped) return;

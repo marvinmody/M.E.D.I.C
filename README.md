@@ -144,9 +144,9 @@ Select an outline to open that defect on the right, where it can be confirmed
 or dismissed. A dismissed defect comes off the photo. The left and right
 arrow keys change the photo.
 
-Under the photo are the other photos, the counts for each step, and the
-repair list. With no sizes to compare, the repair list shows how sure the
-model is instead. **Add photos** at the top of an inspection puts more into
+Under the photo are the other photos, the repair list, and the counts for
+each step. With no sizes to compare, the repair list shows how sure the model
+is instead. **Add photos** at the top of an inspection puts more into
 it, and photos dropped anywhere on the page are taken in too. Everything is
 saved to the database as it is analyzed.
 
