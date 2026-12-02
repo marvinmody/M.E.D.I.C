@@ -111,6 +111,22 @@ EXTRA_COLUMNS = {
         "last_seen_at": "TEXT",
         "sync_status": "TEXT NOT NULL DEFAULT 'pending'",
         "synced_at": "TEXT",
+        # the photo the record points at, by an ID and checksum that mean the
+        # same thing on both sides of a sync (JA-12)
+        "image_uuid": "TEXT",
+        "image_sha256": "TEXT",
+        # JA-09 timestamps, unix seconds: when the detector classified it, when
+        # it was stored here, when its upload started and when the remote side
+        # confirmed it. transmission_s is confirmed minus classified.
+        "classified_at": "REAL",
+        "stored_at": "REAL",
+        "upload_started_at": "REAL",
+        "confirmed_at": "REAL",
+        "transmission_s": "REAL",
+    },
+    "images": {
+        "sync_status": "TEXT NOT NULL DEFAULT 'pending'",
+        "synced_at": "TEXT",
     },
 }
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hmac
 import logging
 import math
+import time
 import uuid
 from functools import wraps
 
@@ -317,9 +318,10 @@ def create_hazard():
             raise ApiError("a hazard with this uuid already exists", 409)
         cur = conn.execute(
             """INSERT INTO hazards (inspection_id, category, severity, description, latitude,
-                                    longitude, uuid, source, review_status)
-               VALUES (?, ?, ?, ?, ?, ?, ?, 'manual', 'confirmed')""",
-            (inspection_id, category, severity, description.strip(), latitude, longitude, record_uuid))
+                                    longitude, uuid, source, review_status, classified_at, stored_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 'manual', 'confirmed', ?, ?)""",
+            (inspection_id, category, severity, description.strip(), latitude, longitude, record_uuid,
+             time.time(), time.time()))
         hazard_id = cur.lastrowid
     return jsonify({"id": hazard_id, "uuid": record_uuid, "inspection_id": inspection_id}), 201
 

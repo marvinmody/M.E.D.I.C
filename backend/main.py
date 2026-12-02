@@ -113,10 +113,15 @@ def main() -> None:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=5000)
     parser.add_argument("--db", help="SQLite file, overrides MEDIC_DB")
+    parser.add_argument("--uploads", help="folder for stored photos, overrides MEDIC_UPLOAD_DIR")
     args = parser.parse_args()
 
-    overrides = {"DATABASE": args.db} if args.db else None
-    app = create_app(overrides)
+    overrides = {}
+    if args.db:
+        overrides["DATABASE"] = args.db
+    if args.uploads:
+        overrides["UPLOAD_DIR"] = args.uploads
+    app = create_app(overrides or None)
     debug = os.environ.get("MEDIC_DEBUG") == "1"
     app.run(host=args.host, port=args.port, debug=debug, threaded=True)
 

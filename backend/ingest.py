@@ -94,11 +94,13 @@ def _store_detection(conn, image_id: int, hazard_id: int, d: dict) -> None:
          d["latitude"], d["longitude"]))
 
 
-def _store_hazards(conn, inspection_id: int, image_id: int, result: FrameResult, model: str):
+def _store_hazards(conn, inspection_id: int, image_id: int, result: FrameResult, model: str,
+                   sha256: str, classified_at: float):
     """Insert new hazards or merge repeat sightings into existing ones (SG-11).
     Every sighting is also kept as its own row in detections."""
     out = []
     now = datetime.now().isoformat(timespec="seconds")
+    stored_at = time.time()
     for rec in result.defects:
         d = rec.to_dict()
         m = d["measurement"]
@@ -113,12 +115,16 @@ def _store_hazards(conn, inspection_id: int, image_id: int, result: FrameResult,
             if d["confidence"] > (match["confidence"] or 0):
                 # keep the clearest view of the defect
                 conn.execute(
-                    """UPDATE hazards SET image_id = ?, bbox = ?, confidence = ?, severity = ?,
-                       severity_reason = ?, length_m = ?, width_m = ?, area_m2 = ? WHERE id = ?""",
-                    (image_id, json.dumps(d["bbox"]), d["confidence"], d["severity"],
-                     d["severity_reason"], m["length_m"], m["width_m"], m["area_m2"], match["id"]))
+                    """UPDATE hazards SET image_id = ?, image_uuid = ?, image_sha256 = ?, bbox = ?,
+                       confidence = ?, severity = ?, severity_reason = ?, length_m = ?, width_m = ?,
+                       area_m2 = ? WHERE id = ?""",
+                    (image_id, result.frame_uuid, sha256, json.dumps(d["bbox"]), d["confidence"],
+                     d["severity"], d["severity_reason"], m["length_m"], m["width_m"], m["area_m2"],
+                     match["id"]))
+            # the record changed, so it goes out again and its latency clock restarts
             conn.execute("UPDATE hazards SET observations = observations + 1, last_seen_at = ?, "
-                         "sync_status = 'pending' WHERE id = ?", (now, match["id"]))
+                         "classified_at = ?, stored_at = ?, sync_status = 'pending' WHERE id = ?",
+                         (now, classified_at, stored_at, match["id"]))
             _store_detection(conn, image_id, match["id"], d)
             # the record keeps the hazard's own uuid, not the one made for this sighting
             out.append({**d, "id": match["id"], "uuid": match["uuid"], "merged": True})
@@ -128,12 +134,13 @@ def _store_hazards(conn, inspection_id: int, image_id: int, result: FrameResult,
             """INSERT INTO hazards (uuid, inspection_id, image_id, category, severity, severity_reason,
                    description, latitude, longitude, location_quality, confidence, detection_status,
                    bbox, length_m, width_m, area_m2, observations, review_status, source, model,
-                   last_seen_at)
-               VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'detector', ?, ?)""",
+                   last_seen_at, image_uuid, image_sha256, classified_at, stored_at)
+               VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'detector', ?, ?, ?, ?, ?, ?)""",
             (d["uuid"], inspection_id, image_id, d["category"], d["severity"], d["severity_reason"],
              d["latitude"], d["longitude"], d["location_quality"], d["confidence"],
              d["detection_status"], json.dumps(d["bbox"]), m["length_m"], m["width_m"], m["area_m2"],
-             "needs_review" if d["needs_review"] else "unreviewed", model, now))
+             "needs_review" if d["needs_review"] else "unreviewed", model, now,
+             result.frame_uuid, sha256, classified_at, stored_at))
         hazard_id = conn.execute("SELECT id FROM hazards WHERE uuid = ?", (d["uuid"],)).fetchone()[0]
         _store_detection(conn, image_id, hazard_id, d)
         out.append({"id": hazard_id, "merged": False, **d})
@@ -187,6 +194,8 @@ def ingest_frame(config: dict, pipeline: InspectionPipeline, inspection_id: int,
     telemetry = telemetry_from_fields(fields, captured_at)
     result = pipeline.process(image, captured_at, telemetry, force=_bool(fields, "force", False),
                               frame_uuid=frame_uuid)
+    classified_at = time.time()
+    sha256 = hashlib.sha256(data).hexdigest()
 
     folder = Path(config["UPLOAD_DIR"]) / str(inspection_id)
     ext = Path(filename).suffix.lower() or ".jpg"
@@ -221,13 +230,13 @@ def ingest_frame(config: dict, pipeline: InspectionPipeline, inspection_id: int,
                        skipped_reason, detector, processing_ms, defect_count)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (result.frame_uuid, inspection_id, Path(filename).name[:200], stored, annotated,
-                 hashlib.sha256(data).hexdigest(), result.width, result.height, captured_at,
+                 sha256, result.width, result.height, captured_at,
                  aircraft.get("latitude"), aircraft.get("longitude"), aircraft.get("altitude_m"),
                  aircraft.get("heading_deg"), aircraft.get("tilt_deg"), frame["location_quality"],
                  frame["telemetry_delta_ms"], int(result.quality.ok), json.dumps(frame["quality"]),
                  result.skipped_reason, model, frame["processing_ms"], len(result.defects)))
             image_id = cur.lastrowid
-            hazards = _store_hazards(conn, inspection_id, image_id, result, model)
+            hazards = _store_hazards(conn, inspection_id, image_id, result, model, sha256, classified_at)
             conn.execute("UPDATE inspections SET status = 'in_progress', updated_at = CURRENT_TIMESTAMP "
                          "WHERE id = ? AND status = 'pending'", (inspection_id,))
             image_row = row_to_dict(conn.execute("SELECT * FROM images WHERE id = ?", (image_id,)).fetchone())
