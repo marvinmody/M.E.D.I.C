@@ -470,11 +470,73 @@ input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); out
 .leaflet-container .leaflet-control-attribution a { color: var(--text-2); }
 
 /* the photo itself, large, when there are no positions to map */
-.viewer { flex: 1 1 auto; min-height: 0; background: var(--panel); }
-.viewer img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; cursor: zoom-in; }
-.viewer .none { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-2); font-size: 0.875rem; }
+.viewer {
+  /* the outline colors are the ones medic/annotate.py draws on the thumbnails and the report */
+  --box-pothole: rgb(235, 80, 40);
+  --box-crack: rgb(30, 150, 235);
+  --box-review: rgb(255, 200, 0);
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  background: var(--panel);
+}
+.viewer:focus-visible { outline-offset: -3px; }
+.viewer .none { color: var(--text-2); font-size: 0.875rem; }
 .view-nav { display: flex; gap: 0.4rem; flex-shrink: 0; }
-/* the outline colors are the ones medic/annotate.py draws on the photos */
+/* The stage is the photo at the size it is drawn: as large as fits the panel
+   without cropping. Outlines sit on it in percent of the photo. */
+.stage {
+  position: relative;
+  overflow: hidden;
+  width: min(100cqw, calc(100cqh * var(--w) / var(--h)));
+  aspect-ratio: var(--w) / var(--h);
+  background: var(--surface);
+}
+.stage img { display: block; width: 100%; height: 100%; cursor: zoom-in; }
+.mark {
+  --box: var(--box-pothole);
+  position: absolute;
+  z-index: 2;
+  min-width: 10px;
+  min-height: 10px;
+  padding: 0;
+  font: inherit;
+  background: none;
+  border: 2px solid var(--box);
+  border-radius: 3px;
+  cursor: pointer;
+}
+.mark.crack { --box: var(--box-crack); }
+.mark.review { --box: var(--box-review); border-style: dashed; }
+.mark:hover { background: color-mix(in srgb, var(--box) 16%, transparent); }
+.mark:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
+/* the selected one is lit and the rest of the photo steps back */
+.mark.is-picked { z-index: 1; border-width: 3px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.38); }
+.mark-tag {
+  position: absolute;
+  left: -2px;
+  bottom: calc(100% + 3px);
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.15rem 0.45rem;
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  font-weight: 500;
+  white-space: nowrap;
+  color: #fff;
+  background: rgba(29, 29, 31, 0.84);
+  border-radius: var(--r-xs);
+  pointer-events: none;
+}
+.mark-tag::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: var(--box); }
+.mark.tag-in .mark-tag { bottom: auto; top: 3px; left: 3px; }
+.mark.tag-right .mark-tag { left: auto; right: -2px; }
+.mark.tag-in.tag-right .mark-tag { right: 3px; }
+/* with one selected, the others keep their outline and name themselves on hover */
+.stage.has-pick .mark:not(.is-picked):not(:hover):not(:focus-visible) .mark-tag { display: none; }
 .map-key .box { width: 13px; height: 10px; border: 2px solid; border-radius: 2px; }
 .map-key .box.pothole { border-color: rgb(235, 80, 40); }
 .map-key .box.crack { border-color: rgb(30, 150, 235); }

@@ -664,8 +664,53 @@ function hasPositions() {
 function viewerImage() {
   const item = selectedItem();
   if (item && state.selected.type === "frame") return item;
-  if (item && state.selected.type === "hazard") return state.images.find((i) => i.id === item.image_id) || null;
+  if (item && state.selected.type === "hazard") {
+    // a hazard picked in a photo stays in that photo, even if it was also seen in another
+    return state.images.find((i) => i.id === (state.selected.image ?? item.image_id)) || null;
+  }
   return state.images.find((i) => i.defect_count > 0) || state.images[0] || null;
+}
+
+// what to outline in a photo: every box the detector kept, minus the ones a person dismissed
+function viewerMarks(img) {
+  return (img.detections || []).filter((d) =>
+    Array.isArray(d.bbox) && d.bbox.length === 4 && d.review_status !== "dismissed");
+}
+
+// The outlines are drawn by the page, not baked into the picture. That keeps
+// them sharp at any size, lets each one be selected, and takes a dismissed
+// hazard off the photo the moment it is dismissed.
+function drawMarks(stage, img, marks) {
+  const picked = state.selected && state.selected.type === "hazard" ? state.selected.id : null;
+  const focused = stage.contains(document.activeElement) ? document.activeElement.dataset.detection : null;
+  stage.querySelectorAll(".mark").forEach((el) => el.remove());
+  let anyPicked = false;
+  for (const d of marks) {
+    const [x1, y1, x2, y2] = d.bbox;
+    const unsure = d.detection_status === "review";
+    const isPicked = d.hazard_id != null && d.hazard_id === picked;
+    anyPicked = anyPicked || isPicked;
+    const sure = d.confidence != null ? `${Math.round(d.confidence * 100)}%` : "";
+    const confirmed = d.review_status === "confirmed";
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.detection = d.id;
+    b.className = `mark ${d.category === "crack" ? "crack" : "pothole"}` + (unsure ? " review" : "") +
+      (isPicked ? " is-picked" : "") + (y1 / img.height < 0.08 ? " tag-in" : "") + (x1 / img.width > 0.72 ? " tag-right" : "");
+    b.style.left = `${(100 * x1) / img.width}%`;
+    b.style.top = `${(100 * y1) / img.height}%`;
+    b.style.width = `${(100 * (x2 - x1)) / img.width}%`;
+    b.style.height = `${(100 * (y2 - y1)) / img.height}%`;
+    b.disabled = d.hazard_id == null;
+    b.setAttribute("aria-pressed", String(isPicked));
+    b.setAttribute("aria-label", `${titleCase(d.category)} #${d.hazard_id}` + (sure ? `, ${sure} sure` : "") +
+      (unsure ? ", the detector was unsure" : "") + (confirmed ? ", confirmed" : ""));
+    b.innerHTML = `<span class="mark-tag">${esc(titleCase(d.category))}${sure ? ` ${sure}` : ""}${confirmed ? ", confirmed" : ""}</span>`;
+    b.onclick = () => select("hazard", d.hazard_id, { image: img.id });
+    stage.appendChild(b);
+  }
+  stage.classList.toggle("has-pick", anyPicked);
+  if (focused) stage.querySelector(`.mark[data-detection="${focused}"]`)?.focus();
 }
 
 function renderViewer() {
@@ -685,30 +730,46 @@ function renderViewer() {
   $("view-prev").disabled = at <= 0;
   $("view-next").disabled = at < 0 || at >= state.images.length - 1;
   if (!img) {
+    const busy = state.upload && state.upload.inspection_id === state.currentId;
     $("view-title").textContent = "Photos";
     $("view-sub").textContent = "Each photo opens here as it is analyzed";
-    box.innerHTML = '<p class="none">No photos yet.</p>';
+    box.innerHTML = `<p class="none">${busy ? "Checking the first photo." : "No photos yet."}</p>`;
     return;
   }
+  const marks = viewerMarks(img);
   $("view-title").textContent = `Photo ${at + 1} of ${state.images.length}`;
   $("view-sub").textContent = img.skipped_reason
     ? `Set aside because it is ${img.skipped_reason}, so it was not checked`
-    : img.defect_count ? `${plural(img.defect_count, "defect")} outlined` : "Nothing found in this one";
-  let el = box.querySelector("img");
-  if (!el) {
-    box.innerHTML = '<img alt="" title="Open full size">';
-    el = box.querySelector("img");
-    el.onclick = () => window.open(el.src, "_blank", "noopener");
+    : marks.length ? `${plural(marks.length, "defect")} outlined. Select one to see its details.`
+    : "Nothing found in this one";
+  let stage = box.querySelector(".stage");
+  if (!stage || Number(stage.dataset.image) !== img.id) {
+    // the stage is exactly as large as the photo is drawn, so a box given in
+    // percent of the photo lands on the right spot at any panel size
+    box.innerHTML = `<div class="stage" data-image="${img.id}" style="--w:${img.width};--h:${img.height}">` +
+      `<img alt="" title="Open full size" src="/images/${img.id}/file?variant=original&width=1600"></div>`;
+    stage = box.firstElementChild;
+    stage.querySelector("img").onclick = () =>
+      window.open(`/images/${img.id}/file?variant=annotated`, "_blank", "noopener");
   }
-  const src = `/images/${img.id}/file?variant=annotated`;
-  if (el.getAttribute("src") !== src) el.src = src;
-  el.alt = `Photo ${at + 1} with what the detector found outlined`;
+  stage.querySelector("img").alt = `Photo ${at + 1}`;
+  drawMarks(stage, img, marks);
 }
 
 function stepViewer(by) {
   const img = viewerImage();
   const next = img ? state.images[state.images.indexOf(img) + by] : null;
   if (next) select("frame", next.id);
+}
+
+// left and right arrows turn the pages while the viewer has the keyboard
+function viewerKeys(e) {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  if (e.target.closest("input, select, textarea")) return;
+  e.preventDefault();
+  stepViewer(e.key === "ArrowRight" ? 1 : -1);
+  // the outline that had the focus belongs to the photo that just left
+  if (!$("view-panel").contains(document.activeElement)) $("viewer").focus();
 }
 
 // photos ---------------------------------------------------------------
@@ -923,8 +984,9 @@ async function refresh() {
 
 // detail panel ---------------------------------------------------------
 
-function select(type, id, { pan = false } = {}) {
+function select(type, id, { pan = false, image = null } = {}) {
   state.selected = { type, id };
+  if (image != null) state.selected.image = image;
   renderViewer();
   renderMap();
   renderFrames();
@@ -1245,6 +1307,7 @@ async function init() {
   $("upload-form").onsubmit = startInspection;
   $("view-prev").onclick = () => stepViewer(-1);
   $("view-next").onclick = () => stepViewer(1);
+  $("view-panel").addEventListener("keydown", viewerKeys);
   $("add-btn").onclick = () => $("more-files").click();
   $("more-files").onchange = (e) => {
     const photos = [...e.target.files];
