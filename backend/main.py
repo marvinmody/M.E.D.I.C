@@ -6,7 +6,8 @@
 Environment variables:
     MEDIC_DB          SQLite file (default backend/medic.db)
     MEDIC_UPLOAD_DIR  where uploaded and annotated frames are kept
-    MEDIC_DETECTOR    "baseline" or a path to YOLO weights
+    MEDIC_DETECTOR    "auto" (default: the best model in models/, else the OpenCV
+                      baseline), "baseline", or a path to YOLO weights
     MEDIC_DEMO_DETECTOR  detector for the simulated demo flight (default "baseline",
                       "same" to use MEDIC_DETECTOR)
     MEDIC_API_KEY     if set, write requests need an X-API-Key header
@@ -51,7 +52,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         DATABASE=os.environ.get("MEDIC_DB", str(database.DEFAULT_DATABASE)),
         UPLOAD_DIR=os.environ.get("MEDIC_UPLOAD_DIR", str(BACKEND_DIR / "uploads")),
         LOG_DIR=os.environ.get("MEDIC_LOG_DIR", str(ROOT / "logs")),
-        DETECTOR=os.environ.get("MEDIC_DETECTOR", "baseline"),
+        DETECTOR=os.environ.get("MEDIC_DETECTOR", "auto"),
         DEMO_DETECTOR=os.environ.get("MEDIC_DEMO_DETECTOR", "baseline"),
         API_KEY=os.environ.get("MEDIC_API_KEY") or None,
         REMOTE_URL=os.environ.get("MEDIC_REMOTE_URL") or None,

@@ -2,6 +2,7 @@
 
 load_detector("baseline")                  OpenCV baseline, always available
 load_detector("models/medic-v1.pt")        any compatible YOLO checkpoint
+load_detector("auto")                      the best model we trained, else baseline
 load_detector()                            uses MEDIC_DETECTOR, else baseline
 
 If a model cannot be loaded the system falls back to the baseline instead of
@@ -10,12 +11,15 @@ stopping. DetectorManager adds switching with rollback for the backend.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import threading
+from pathlib import Path
 
 import numpy as np
 
+from medic import config
 from medic.detectors.base import Detection, Detector, apply_confidence_policy
 from medic.detectors.baseline import BaselineDetector
 from medic.detectors.yolo import ModelLoadError, YoloDetector
@@ -23,10 +27,40 @@ from medic.detectors.yolo import ModelLoadError, YoloDetector
 log = logging.getLogger(__name__)
 
 __all__ = ["Detection", "Detector", "BaselineDetector", "YoloDetector", "ModelLoadError",
-           "DetectorManager", "apply_confidence_policy", "load_detector"]
+           "DetectorManager", "apply_confidence_policy", "best_trained_model", "load_detector"]
+
+VALIDATION_SCORE = "metrics/mAP50-95(B)"
+
+
+def best_trained_model(models_dir: str | Path | None = None) -> Path | None:
+    """The model we trained that scored best on its validation photos, if any.
+
+    train_yolo.py writes a JSON record next to every model it saves. Weights
+    without a record (a downloaded base model, a run that never finished) are
+    never picked, and neither is a record whose weights are missing.
+    """
+    best, best_score = None, -1.0
+    for record in sorted(Path(models_dir or config.MODELS_DIR).glob("*.json")):
+        weights = record.with_suffix(".pt")
+        if not weights.is_file():
+            continue
+        try:
+            score = (json.loads(record.read_text()).get("final_validation") or {}).get(VALIDATION_SCORE)
+        except (OSError, ValueError, AttributeError):
+            continue
+        if isinstance(score, (int, float)) and not isinstance(score, bool) and score > best_score:
+            best, best_score = weights, float(score)
+    return best
 
 
 def _load_strict(spec: str) -> Detector:
+    if spec == "auto":
+        found = best_trained_model()
+        if found is None:
+            log.info("no trained model in %s, using the baseline detector", config.MODELS_DIR)
+            return BaselineDetector()
+        log.info("using trained model %s", found.name)
+        spec = str(found)
     if spec in ("", "baseline"):
         return BaselineDetector()
     return YoloDetector(spec)

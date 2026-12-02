@@ -132,3 +132,35 @@ def test_sg06_detector_applies_its_cutoffs():
     det.accept, det.review = 0.40, 0.20
     assert sorted(d.status for d in det.detect(frame)) == ["accepted", "review"]
     assert det.info()["thresholds"]["accept"] == 0.40
+
+
+def test_auto_picks_the_trained_model_with_the_best_validation_score(tmp_path):
+    import json
+
+    from medic.detectors import best_trained_model
+
+    def model(name, score, weights=True):
+        if weights:
+            (tmp_path / f"{name}.pt").write_bytes(b"weights")
+        if score is not None:
+            (tmp_path / f"{name}.json").write_text(
+                json.dumps({"name": name, "final_validation": {"metrics/mAP50-95(B)": score}}))
+
+    assert best_trained_model(tmp_path) is None
+    model("downloaded-base", None)            # weights we did not train, no record
+    model("lost-weights", 0.9, weights=False)  # a record whose weights are gone
+    assert best_trained_model(tmp_path) is None
+    model("first", 0.31)
+    model("second", 0.36)
+    model("third", 0.29)
+    (tmp_path / "broken.pt").write_bytes(b"weights")
+    (tmp_path / "broken.json").write_text("{not json")
+    assert best_trained_model(tmp_path) == tmp_path / "second.pt"
+
+
+def test_auto_falls_back_to_the_baseline_without_a_trained_model(tmp_path, monkeypatch):
+    from medic import config
+    from medic.detectors import load_detector
+
+    monkeypatch.setattr(config, "MODELS_DIR", tmp_path)
+    assert load_detector("auto").name == "baseline-opencv"
