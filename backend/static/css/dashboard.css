@@ -546,7 +546,7 @@ input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); out
 .meter { position: relative; flex: 1 1 auto; min-width: 0; }
 .meter .bar { position: absolute; top: 0; bottom: 0; left: 0; border-radius: var(--r-xs); background: var(--fill-hover); }
 .meter .row-title { position: relative; padding: 0.3rem 0.5rem; }
-.row-value { width: 4.6rem; flex-shrink: 0; text-align: right; font-size: 0.875rem; font-weight: 500; }
+.row-value { min-width: 4.6rem; flex-shrink: 0; text-align: right; font-size: 0.875rem; font-weight: 500; white-space: nowrap; }
 .row-value.unknown { font-size: 0.75rem; font-weight: 400; color: var(--text-2); }
 .row-action { width: 5.6rem; flex-shrink: 0; display: flex; justify-content: flex-end; padding-right: 0.6rem; }
 
@@ -693,7 +693,7 @@ input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); out
   .topbar .brand-sub, .topbar .detector { display: none; }
   .map-key .muted, .hazard-row .row-sub { display: none; }
   .row-action { width: auto; }
-  .row-value { width: 3.9rem; }
+  .row-value { min-width: 3.9rem; }
   .plot { height: 190px; }
 }
 @media (prefers-reduced-motion: reduce) {
