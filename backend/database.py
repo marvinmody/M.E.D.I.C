@@ -164,6 +164,12 @@ def initialize_database(path) -> None:
             conn.execute(f"CREATE UNIQUE INDEX IF NOT EXISTS idx_{table}_uuid ON {table}(uuid)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_hazards_inspection ON hazards(inspection_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_images_inspection ON images(inspection_id)")
+        # hazards stored before photos had a shared ID: copy it over from the photo
+        conn.execute(
+            """UPDATE hazards SET
+                   image_uuid = (SELECT m.uuid FROM images m WHERE m.id = hazards.image_id),
+                   image_sha256 = (SELECT m.sha256 FROM images m WHERE m.id = hazards.image_id)
+               WHERE image_id IS NOT NULL AND image_uuid IS NULL""")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_detections_image ON detections(image_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_detections_hazard ON detections(hazard_id)")
         # databases from before the detections table: each stored hazard still

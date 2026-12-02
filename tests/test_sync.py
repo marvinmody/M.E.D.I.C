@@ -278,3 +278,17 @@ def test_ja12_verify_finds_a_changed_record_and_a_changed_file(photo_pair, make_
 
     after = verify_remote(db, uploads, "http://cloud", "cloud-key", transport=records)
     assert len(after["records"]["mismatched"]) == 1 and len(after["images"]["mismatched"]) == 1
+
+
+def test_older_hazards_get_their_photo_reference_on_upgrade(photo_pair, make_scene, jpeg_bytes):
+    from backend.database import initialize_database
+    local = photo_pair[0]
+    fly(local.test_client(), make_scene, jpeg_bytes, frames=1)
+    db = local.config["DATABASE"]
+    with connect(db) as conn:  # what a database from before photo sync looks like
+        conn.execute("UPDATE hazards SET image_uuid = NULL, image_sha256 = NULL")
+    initialize_database(db)
+    with connect(db) as conn:
+        rows = conn.execute("SELECT h.image_uuid, h.image_sha256, m.uuid, m.sha256 FROM hazards h "
+                            "JOIN images m ON m.id = h.image_id").fetchall()
+    assert rows and all(r["image_uuid"] == r["uuid"] and r["image_sha256"] == r["sha256"] for r in rows)
