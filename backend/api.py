@@ -487,8 +487,11 @@ def hazard_crop(hazard_id: int):
 def _report_data(inspection_id: int):
     with db() as conn:
         inspection = get_inspection(conn, inspection_id)
+        # first_image_id is the photo a hazard was first seen in. image_id is its
+        # best view, which can be a later photo.
         hazards = [row_to_dict(r) for r in conn.execute(
-            "SELECT * FROM hazards WHERE inspection_id = ? ORDER BY id", (inspection_id,))]
+            "SELECT h.*, (SELECT MIN(d.image_id) FROM detections d WHERE d.hazard_id = h.id) AS first_image_id "
+            "FROM hazards h WHERE h.inspection_id = ? ORDER BY h.id", (inspection_id,))]
         images = [row_to_dict(r) for r in conn.execute(
             "SELECT * FROM images WHERE inspection_id = ? ORDER BY id", (inspection_id,))]
     return inspection, hazards, images

@@ -169,6 +169,15 @@ def test_every_sighting_is_stored(client, inspection, make_scene, jpeg_bytes):
     assert all(len(b["bbox"]) == 4 and b["hazard_id"] for b in boxes)
 
 
+def test_report_says_which_photo_first_saw_each_hazard(client, inspection, make_scene, jpeg_bytes):
+    data = jpeg_bytes(make_scene(11, potholes=2, cracks=0, shadow=False, paint=False).image)
+    first = upload(client, inspection, data, **telemetry()).get_json()["image"]["id"]
+    second = upload(client, inspection, data, **telemetry(captured_at=1_800_000_002.0)).get_json()["image"]["id"]
+    hazards = client.get(f"/inspections/{inspection}/report?format=json").get_json()["hazards"]
+    assert hazards and second > first
+    assert all(h["first_image_id"] == first and h["observations"] == 2 for h in hazards)
+
+
 def test_repeated_upload_with_frame_uuid_stores_once(client, inspection, make_scene, jpeg_bytes, app):
     data = jpeg_bytes(make_scene(11, potholes=2, cracks=0, shadow=False, paint=False).image)
     frame = "6f0d3c1e-8a52-4b7a-9d55-0c3a5b1e2f10"
