@@ -92,7 +92,7 @@
 }
 
 * { box-sizing: border-box; }
-html { font-size: 16px; }
+html { font-size: 16px; scrollbar-color: var(--dim) var(--bg); }
 body {
   margin: 0;
   font-family: var(--font);
@@ -157,6 +157,7 @@ p { margin: 0; }
   height: calc(100vh - var(--topbar-h));
   overflow-y: auto;
   scrollbar-width: thin;
+  scrollbar-color: var(--dim) transparent;
   border-right: 1px solid var(--hairline-soft);
   padding: 1.5rem 1rem 1.25rem;
   display: flex;
