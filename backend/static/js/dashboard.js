@@ -367,7 +367,7 @@ function renderInspection() {
     const inPhotos = state.images.filter((i) => i.defect_count > 0).length;
     const unsure = state.hazards.filter((h) => h.detection_status === "review").length;
     sentence = `${plural(s.hazards, "hazard")} found in ${plural(inPhotos, "photo")}.` +
-      (unsure ? ` The detector was unsure about ${unsure} of them, so check ${unsure === 1 ? "that one" : "those"} first.` : "") +
+      (unsure ? ` The detector was unsure about ${unsure} of them, so ${unsure === 1 ? "that one is" : "those are"} kept for a person to check.` : "") +
       " No flying height came with these photos, so sizes are unknown and nothing is graded.";
   } else if (s.hazards) {
     sentence = `${plural(s.hazards, "hazard")} found` +
