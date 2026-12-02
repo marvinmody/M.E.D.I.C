@@ -190,11 +190,19 @@ async function loadInspection(id, { quiet = false } = {}) {
     api(`/inspections/${id}/images`),
   ]);
   if (id !== state.currentId) return; // user moved on while this was loading
+  // the photo the selected hazard is being looked at in, in case the hazard is about to leave the list
+  const was = state.selected && state.selected.type === "hazard" ? selectedItem() : null;
+  const photo = was ? (state.selected.image ?? was.image_id) : null;
   state.inspection = inspection;
   state.summary = report.summary;
   state.hazards = report.hazards;
   state.images = images;
-  if (state.selected && !selectedItem()) state.selected = null;
+  if (state.selected && !selectedItem()) {
+    // A dismissed hazard is gone from the list. In the photo viewer, stay on
+    // the photo it was in instead of jumping to another one.
+    const stay = !state.mapped && images.some((i) => i.id === photo);
+    state.selected = stay ? { type: "frame", id: photo } : null;
+  }
   // open on the worst hazard so the detail panel has something to show
   if (!state.selected && state.autoSelected !== id && state.hazards.length && !isLive(state.mission)) {
     state.selected = { type: "hazard", id: state.hazards[0].id };
