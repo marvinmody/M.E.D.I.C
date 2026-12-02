@@ -79,7 +79,9 @@ background, so a dropped connection never loses anything.
 
 **Dashboard**
 - Starts on adding your own photos, which are analyzed one at a time while you watch. The demo flight is one click away
-- Photos without GPS open large with the damage outlined, where a flight would show its map
+- Three steps across the top of a photo inspection, add, analyze and review, show how far along it is
+- Photos without GPS open large with each defect outlined, where a flight would show its map. Selecting an outline opens that defect, and a dismissed one comes off the photo
+- The sidebar keeps the photos you added apart from the demo flights
 - The pipeline as five numbered steps, each with a chart of how its count built up over the flight, photo by photo
 - A map of the flight and the hazards, a repair list sorted worst first, and the photos
 - A step by step view of how any photo was processed
@@ -128,19 +130,25 @@ in the repo. Once it is in `models/` the server picks it up by itself, see
 
 ### Your own photos
 
-Drop photos on the first screen, or choose them, and click **Analyze**. A
-name is optional. If you know where and how high they were taken, open "Add
-where and how high" and fill that in first. Without a height the size can't
-be measured, so severity comes back as uncertain.
+Drop photos on the first screen, or choose them. Small previews show what
+you picked. Then click **Analyze**. A name is optional. If you know where and
+how high they were taken, open "Add where and how high" and fill that in
+first. Without a height the size can't be measured, so severity comes back as
+uncertain.
 
-The inspection opens right away and fills in one photo at a time. Each photo
-is shown large with what was found outlined: red for a pothole, blue for a
-crack, dashed yellow for anything the model was unsure about. Under it are
-the other photos, the counts for each step, and the repair list. With no
-sizes to compare, the repair list shows how sure the model is instead. **Add
-photos** at the top of an inspection puts more into it, and photos dropped
-anywhere on the page are taken in too. Everything is saved to the database
-as it is analyzed.
+The inspection opens right away and fills in one photo at a time. Three steps
+across the top, Add photos, Analyze and Review, show how far along it is.
+Each photo is shown large with what was found outlined: red for a pothole,
+blue for a crack, dashed yellow for anything the model was unsure about.
+Select an outline to open that defect on the right, where it can be confirmed
+or dismissed. A dismissed defect comes off the photo. The left and right
+arrow keys change the photo.
+
+Under the photo are the other photos, the counts for each step, and the
+repair list. With no sizes to compare, the repair list shows how sure the
+model is instead. **Add photos** at the top of an inspection puts more into
+it, and photos dropped anywhere on the page are taken in too. Everything is
+saved to the database as it is analyzed.
 
 Photos that come with GPS get the same map view as a flight.
 
@@ -360,7 +368,7 @@ models/             weights go here (not committed)
 | GET, POST | `/inspections` | List or create inspections |
 | GET, PATCH | `/inspections/{id}` | One inspection, or update its status and notes |
 | GET | `/inspections/{id}/hazards` | Hazards for one inspection |
-| GET, POST | `/inspections/{id}/images` | List photos, or upload one with telemetry |
+| GET, POST | `/inspections/{id}/images` | List photos with the boxes found in each, or upload one with telemetry |
 | GET | `/inspections/{id}/report` | Printable report (`?format=json` for data) |
 | GET | `/inspections/{id}/export.geojson`, `export.kml` | Map exports |
 | GET, POST | `/hazards` | List hazards or add one by hand |
