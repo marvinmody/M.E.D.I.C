@@ -2,7 +2,6 @@
 // GET /images/<id>/walkthrough. Arrow keys step through, N/P change frame.
 "use strict";
 
-const SEV_COLORS = { high: "#c62d26", moderate: "#e2701a", low: "#3f7f55", uncertain: "#8b9096" };
 const imageId = Number(document.body.dataset.imageId);
 const $ = (id) => document.getElementById(id);
 
@@ -39,9 +38,9 @@ function buildSteps(d) {
 
   const when = f.captured_at ? new Date(f.captured_at * 1000).toLocaleString() : "not recorded";
   steps.push({
-    title: "Camera frame",
+    title: "The photo",
     result: `${f.width} × ${f.height} picture from the drone camera`,
-    body: [figure(`/images/${imageId}/file?variant=original&width=1280`, "Original frame as uploaded", "Original frame"),
+    body: [figure(`/images/${imageId}/file?variant=original&width=1280`, "The photo as it came off the drone", "Original photo"),
       `<div class="explain"><p>This is the picture exactly as it came off the drone, together with where the
        drone was and how high it was flying when it was taken.</p>${facts([
         ["Taken", esc(when)],
@@ -57,11 +56,11 @@ function buildSteps(d) {
   const brightOk = q.brightness >= th.min_brightness && q.brightness <= th.max_brightness;
   steps.push({
     title: "Image quality check",
-    result: skipped ? `Skipped: the frame is ${f.skipped_reason}. It is kept as a record but not analyzed.`
+    result: skipped ? `Set aside: the photo is ${f.skipped_reason}. It is kept as a record but not checked for damage.`
                     : "Sharp and well exposed, so it goes on to detection",
     resultClass: skipped ? "stop" : "",
-    body: [figure(stage("edges"), "Fine detail in the frame. A sharp frame is full of texture, a blurred one goes flat.", "Edge detail"),
-      `<div class="explain"><p>Before looking for damage, every frame is checked for blur and exposure, so a bad
+    body: [figure(stage("edges"), "Fine detail in the photo. A sharp photo is full of texture, a blurred one goes flat.", "Edge detail"),
+      `<div class="explain"><p>Before looking for damage, every photo is checked for blur and exposure, so a bad
        picture never turns into a bad hazard report.</p>${facts([
         ["Sharpness", `${q.sharpness} <span class="${sharpOk ? "pass" : "fail"}">${sharpOk ? "pass" : "too blurry"}</span> (needs ${th.min_sharpness} or more)`],
         ["Brightness", `${q.brightness} <span class="${brightOk ? "pass" : "fail"}">${brightOk ? "pass" : "out of range"}</span> (needs ${th.min_brightness} to ${th.max_brightness})`],
@@ -73,13 +72,13 @@ function buildSteps(d) {
   if (d.detector.has_maps) {
     steps.push({
       title: "Find the road surface",
-      result: `Road surface is ${d.surface.pavement_pct}% of the frame`,
+      result: `Road surface is ${d.surface.pavement_pct}% of the photo`,
       skip: skipped,
       body: [figure(stage("surface"), "Darkened areas are ignored, yellow is lane paint", "Road surface mask"),
         `<div class="explain"><p>Grass and other colored areas are blacked out so they can't be mistaken for damage.
          Lane paint, shown in yellow, is ignored so painted lines aren't read as cracks.</p>${facts([
-          ["Road surface", `${d.surface.pavement_pct}% of the frame`],
-          ["Lane paint", `${d.surface.paint_pct}% of the frame`],
+          ["Road surface", `${d.surface.pavement_pct}% of the photo`],
+          ["Lane paint", `${d.surface.paint_pct}% of the photo`],
         ])}</div>`],
     });
     steps.push({
@@ -112,9 +111,10 @@ function buildSteps(d) {
       title: "Run the detection model",
       result: `Model ${esc(d.detector.name)} ${esc(d.detector.version || "")}`,
       skip: skipped,
-      body: [figure(stage("model_input"), "What the model sees: the frame scaled to 640 × 640 with gray padding", "Model input"),
-        `<div class="explain"><p>The frame is scaled down to the model's input size with gray padding. The
-         model returns boxes, which are mapped back onto the full-size frame.</p></div>`],
+      body: [figure(stage("model_input"), "What the model sees: the photo scaled to 640 × 640 with gray padding", "Model input"),
+        `<div class="explain"><p>The photo is scaled down to the model's input size with gray padding. The model was trained on
+         thousands of labeled road photos and returns a box for each crack or pothole it recognizes, which is
+         mapped back onto the full-size photo.</p></div>`],
     });
   }
 
@@ -126,7 +126,7 @@ function buildSteps(d) {
   steps.push({
     title: "Decide what to report",
     result: d.decisions.length ? `${reported} reported, ${review} flagged for a person to check, ${d.decisions.length - reported - review} dropped`
-                               : "Nothing detected in this frame",
+                               : "Nothing detected in this photo",
     skip: skipped,
     body: [figure(stage("decisions"), "Solid boxes are reported, dashed boxes need review, gray boxes were dropped", "Detection decisions"),
       `<div class="explain"><p>Every detection has a confidence score. At ${d.thresholds.accept.toFixed(2)} or above it is
@@ -140,7 +140,7 @@ function buildSteps(d) {
     const m = x.measurement;
     const px = x.pixels.length;
     return `<div class="defect-card"><img src="/images/${imageId}/defect/${x.n}.jpg" alt="${esc(x.category)} close-up">
-      <div><h3>${esc(titleCase(x.category))} <span class="chip ${esc(x.severity.level)}">${esc(x.severity.level)}</span></h3>
+      <div><h3>${esc(titleCase(x.category))} ${SEVERITY.tag(x.severity.level)}</h3>
       ${facts([
         ["Scale", x.m_per_px ? `1 pixel = ${(x.m_per_px * 100).toFixed(2)} cm` : '<span class="fail">unknown, no altitude</span>'],
         ["Size", px ? `${Math.round(px)} px = ${meters(m.length_m)}` : meters(m.length_m)],
@@ -173,32 +173,32 @@ function buildSteps(d) {
     result: d.aircraft ? (d.telemetry.location_quality === "stale"
       ? `Located, but the GPS reading was ${Math.round(d.telemetry.telemetry_delta_ms)} ms old, so positions are flagged`
       : `${plural(located.length, "defect")} placed on the map`)
-      : "No GPS fix for this frame, so hazards are saved without a location and flagged for review",
+      : "No GPS fix for this photo, so hazards are saved without a location and flagged for review",
     resultClass: d.aircraft && d.telemetry.location_quality === "good" ? "" : "warn",
     skip: skipped,
-    body: [`<div id="mini-map" class="mini-map" aria-label="Where this frame and its defects are"></div>`,
+    body: [`<div id="mini-map" class="mini-map" aria-label="Where this photo and its defects are"></div>`,
       `<div class="explain"><p>The defect's position in the picture becomes a distance from the drone on the
        ground, using the altitude and camera angle. That distance is turned by the drone's heading and added to
        its GPS position, so the pin marks the defect, not the drone.</p><p>The yellow outline is the patch of road
-       this frame covers. The white dot is the drone.</p>${facts(mapRows)}</div>`],
+       this photo covers. The white dot is the drone.</p>${facts(mapRows)}</div>`],
   });
 
   const recs = d.defects.map((x) => {
     const r = x.record;
     if (!r) return `<li class="${esc(x.severity.level)}">${esc(titleCase(x.category))}: no stored record matched (it may have been dismissed)</li>`;
     const what = r.observations > 1
-      ? (r.best_view ? `seen ${r.observations} times, and this frame is its clearest view` : `already on record from an earlier frame, now seen ${r.observations} times`)
-      : "first recorded from this frame";
+      ? (r.best_view ? `seen ${r.observations} times, and this photo is its clearest view` : `already on record from an earlier photo, now seen ${r.observations} times`)
+      : "first recorded from this photo";
     const review = r.review_status === "needs_review" ? " Flagged for review." : "";
     const sync = r.sync_status === "synced" ? " Sent to the remote database." : " Waiting to be sent to the remote database.";
     return `<li class="${esc(r.severity || x.severity.level)}"><b><a href="/#/inspection/${d.frame.inspection.id}">${esc(titleCase(x.category))} #${r.id}</a></b>: ${what}.${review}${sync}</li>`;
   }).join("");
   steps.push({
     title: "Save the record",
-    result: d.defects.length ? `${plural(d.defects.length, "record")} updated in the database` : "No records from this frame",
+    result: d.defects.length ? `${plural(d.defects.length, "record")} updated in the database` : "No records from this photo",
     skip: skipped || !d.defects.length,
     body: [`<div class="explain" style="max-width:70ch"><p>Each defect becomes a database record with a permanent ID.
-       If the same defect was already recorded from an earlier frame, this sighting is added to that record
+       If the same defect was already recorded from an earlier photo, this sighting is added to that record
        instead of creating a duplicate. Records wait locally until the remote database confirms it has them,
        so nothing is lost if the network drops.</p><ul class="record-list">${recs}</ul></div>`],
   });
@@ -209,9 +209,9 @@ function buildSteps(d) {
 
 function render(d) {
   const f = d.frame;
-  document.title = `MEDIC: frame ${f.index} of ${f.count}`;
+  document.title = `MEDIC: photo ${f.index} of ${f.count}`;
   $("wt-context").textContent = f.inspection.location;
-  $("frame-pos").textContent = `Frame ${f.index} of ${f.count}`;
+  $("frame-pos").textContent = `Photo ${f.index} of ${f.count}`;
   for (const [id, target] of [["prev-frame", f.prev_id], ["next-frame", f.next_id]]) {
     const a = $(id);
     if (target) { a.href = `/frames/${target}`; a.removeAttribute("aria-disabled"); }
@@ -221,12 +221,12 @@ function render(d) {
 
   const steps = buildSteps(d);
   const main = $("steps");
-  main.innerHTML = `<div class="wt-title"><h1>How frame ${f.index} was processed</h1>
-    <p class="muted">Every step below is re-run on the stored frame with the current detector
+  main.innerHTML = `<div class="wt-title"><h1>How photo ${f.index} was processed</h1>
+    <p class="muted">Every step below is re-run on the stored photo with the current detector
     (${esc(d.detector.name)} ${esc(d.detector.version || "")}), so the pictures show exactly what the software saw.</p></div>` +
     steps.map((s, i) => `<section class="step${s.skip ? " skipped" : ""}" id="step-${i + 1}">
       <div class="step-head"><span class="num">${i + 1}</span><h2>${esc(s.title)}</h2></div>
-      <p class="result ${s.resultClass || ""}">${s.skip && i > 1 ? "Not run for this frame" : s.result}</p>
+      <p class="result ${s.resultClass || ""}">${s.skip && i > 1 ? "Not run for this photo" : s.result}</p>
       ${s.skip && i > 1 ? "" : `<div class="step-body">${s.body.join("")}</div>`}
     </section>`).join("");
 
@@ -245,29 +245,27 @@ function drawMap(d) {
   if (!el) return;
   if (!window.L) { el.innerHTML = '<p class="map-offline">The map needs an internet connection.</p>'; return; }
   if (!d.aircraft) {
-    el.innerHTML = '<p class="map-offline">No GPS fix for this frame, so there is nothing to place on the map.</p>';
+    el.innerHTML = '<p class="map-offline">No GPS fix for this photo, so there is nothing to place on the map.</p>';
     return;
   }
   const map = L.map(el, { scrollWheelZoom: false });
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 22, maxNativeZoom: 19,
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-  }).addTo(map);
+  BASEMAP.addTo(map, 22);
   const pts = [d.aircraft];
   if (d.footprint) {
-    L.polygon(d.footprint, { color: "#23272b", weight: 6, opacity: 0.45, fill: false }).addTo(map);
+    L.polygon(d.footprint, { color: "#1e2225", weight: 6, opacity: 0.45, fill: false }).addTo(map);
     L.polygon(d.footprint, { color: "#f2c230", weight: 3, dashArray: "10 8", fillColor: "#f2c230", fillOpacity: 0.08 }).addTo(map);
     pts.push(...d.footprint);
   }
   for (const x of d.defects) {
     if (x.location.latitude == null) continue;
     const p = [x.location.latitude, x.location.longitude];
-    L.polyline([d.aircraft, p], { color: "#23272b", weight: 2, dashArray: "4 4" }).addTo(map);
-    L.circleMarker(p, { radius: 9, color: "#1d2226", weight: 1.5, fillColor: SEV_COLORS[x.severity.level], fillOpacity: 0.95 })
+    L.polyline([d.aircraft, p], { color: "#1e2225", weight: 2, dashArray: "4 4" }).addTo(map);
+    L.marker(p, { icon: L.divIcon({ className: "hz-icon", iconSize: [22, 22], iconAnchor: [11, 11],
+                                    html: SEVERITY.glyph(x.severity.level, { size: 22, outline: "#fff", width: 2 }) }) })
       .bindTooltip(`${titleCase(x.category)}, ${x.severity.level}`).addTo(map);
     pts.push(p);
   }
-  L.circleMarker(d.aircraft, { radius: 7, color: "#23272b", weight: 2, fillColor: "#ffffff", fillOpacity: 1 })
+  L.circleMarker(d.aircraft, { radius: 7, color: "#1e2225", weight: 2, fillColor: "#ffffff", fillOpacity: 1 })
     .bindTooltip("Drone position").addTo(map);
   map.fitBounds(L.latLngBounds(pts).pad(0.3), { maxZoom: 21 });
 }
@@ -308,4 +306,4 @@ document.addEventListener("keydown", (e) => {
 fetch(`/images/${imageId}/walkthrough`)
   .then((r) => (r.ok ? r.json() : r.json().then((b) => Promise.reject(new Error(b.error || r.statusText)))))
   .then(render)
-  .catch((err) => { $("steps").innerHTML = `<p class="fail">Could not load this frame: ${esc(err.message)}</p>`; });
+  .catch((err) => { $("steps").innerHTML = `<p class="fail">Could not load this photo: ${esc(err.message)}</p>`; });

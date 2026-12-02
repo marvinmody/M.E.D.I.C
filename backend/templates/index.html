@@ -6,19 +6,19 @@
 <title>MEDIC road inspection</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
       integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
 </head>
 <body>
 <header class="topbar">
-  <div class="brand">
+  <a class="brand" href="/">
     <span class="wordmark">MEDIC</span>
     <span class="brand-sub">Road inspection</span>
-  </div>
+  </a>
   <div class="topbar-right">
-    <span id="detector" class="detector" title="Active defect detector"></span>
+    <span id="detector" class="detector" title="The defect detector the server is using"></span>
     <label id="key-field" class="key-field" hidden>
       <span>API key</span>
       <input id="api-key" type="password" autocomplete="off" spellcheck="false">
@@ -27,65 +27,85 @@
 </header>
 
 <div class="layout">
-  <aside class="sidebar" aria-label="Inspections">
-    <button id="demo-btn" class="btn btn-paint" type="button">Fly demo mission</button>
-    <p class="hint">Simulated drone pass along Hudson St with synthetic road imagery.</p>
+  <aside class="rail" aria-label="Inspections">
+    <div class="rail-start">
+      <button id="demo-btn" class="btn btn-paint btn-wide" type="button">Fly demo mission</button>
+      <p class="hint">A simulated drone flies 75 m of Hudson St. Watch each photo get checked, measured and mapped.</p>
+    </div>
 
     <form id="new-form" class="new-form">
-      <label for="new-location">New inspection</label>
+      <label for="new-location">Inspect your own photos</label>
       <div class="row">
         <input id="new-location" type="text" placeholder="Street or area" maxlength="200" required>
         <button class="btn" type="submit">Create</button>
       </div>
     </form>
 
-    <h2 class="side-title">Inspections</h2>
+    <h2 class="rail-title">Inspections</h2>
     <ul id="inspection-list" class="inspection-list"></ul>
   </aside>
 
   <main class="main" id="main">
     <section id="empty" class="empty" hidden>
-      <h1>No inspections yet</h1>
-      <p>Fly the demo mission to watch frames go through detection, severity grading and
-         geotagging, or create an inspection and upload your own road photos.</p>
+      <h1>Find road damage from the air</h1>
+      <ol class="how">
+        <li><b>Fly.</b> A drone photographs the road from a known height.</li>
+        <li><b>Detect.</b> Each photo is checked for potholes and cracks, measured, and placed on the map.</li>
+        <li><b>Repair.</b> You get a worst-first list to hand to a road crew.</li>
+      </ol>
+      <p>Fly the demo mission to watch it happen, or create an inspection and upload your own road photos.</p>
+      <div><button class="btn btn-paint" type="button" data-demo>Fly demo mission</button></div>
     </section>
 
     <section id="inspection" hidden>
-      <div class="summary">
-        <div class="summary-text">
+      <header class="insp-head">
+        <div class="insp-title">
           <h1 id="insp-title"></h1>
           <p id="insp-meta" class="muted"></p>
-          <p id="insp-sentence" class="sentence"></p>
-          <div id="sev-bar" class="sev-bar" role="img"></div>
-          <div id="mission" class="mission" hidden>
-            <div class="mission-label" id="mission-label" aria-live="polite"></div>
-            <div class="mission-track"><div id="mission-fill" class="mission-fill"></div></div>
-          </div>
         </div>
         <nav class="exports" aria-label="Report and exports">
           <a id="report-link" class="btn" target="_blank" rel="noopener">Open report</a>
-          <a id="geojson-link" class="link">GeoJSON</a>
-          <a id="kml-link" class="link">KML</a>
+          <a id="geojson-link" class="link" title="Hazards as GeoJSON, for GIS tools">GeoJSON</a>
+          <a id="kml-link" class="link" title="Hazards as KML, for Google Earth">KML</a>
         </nav>
-      </div>
+      </header>
+      <p id="insp-sentence" class="sentence"></p>
+
+      <section class="process" aria-labelledby="process-title">
+        <div class="process-head">
+          <h2 id="process-title">What the system did with these photos</h2>
+          <p id="mission-label" class="mission-label" aria-live="polite"></p>
+        </div>
+        <ol id="stops" class="stops"></ol>
+        <div class="road" aria-hidden="true">
+          <svg id="drone" class="drone" viewBox="0 0 32 32" hidden>
+            <path d="M9 9 23 23M23 9 9 23" stroke="#1e2225" stroke-width="3.4" stroke-linecap="round"/>
+            <circle cx="8" cy="8" r="5.2"/><circle cx="24" cy="8" r="5.2"/>
+            <circle cx="8" cy="24" r="5.2"/><circle cx="24" cy="24" r="5.2"/>
+            <rect x="12" y="12" width="8" height="8" rx="2" fill="#1e2225"/>
+          </svg>
+        </div>
+      </section>
 
       <div class="workspace">
-        <div id="map" class="map" aria-label="Map of the route and detected hazards"></div>
+        <div class="map-wrap">
+          <div id="map" class="map" aria-label="Map of the drone's path and the hazards it found"></div>
+          <p id="map-note" class="map-note" hidden></p>
+        </div>
         <section id="detail" class="detail" aria-live="polite"></section>
       </div>
 
       <section class="block">
-        <h2>Frames <span id="frame-count" class="count"></span></h2>
-        <div id="filmstrip" class="filmstrip"></div>
-      </section>
-
-      <section class="block">
-        <h2>Repair priority <span id="hazard-count" class="count"></span></h2>
+        <div class="block-head">
+          <h2>Repair list <span id="hazard-count" class="count"></span></h2>
+          <p class="muted">Worst first. Select a row to see the close-up and where it is.</p>
+        </div>
         <div class="table-wrap">
           <table class="hazards">
             <thead>
-              <tr><th>Hazard</th><th>Severity</th><th>Size</th><th>Confidence</th><th>Seen</th>
-                  <th>Location</th><th>Review</th><th><span class="sr-only">Actions</span></th></tr>
+              <tr><th class="rank-col"><span class="sr-only">Priority</span></th><th>Hazard</th><th>Severity</th>
+                  <th>Size</th><th>Confidence</th><th>Seen</th><th>Position</th><th>Review</th>
+                  <th><span class="sr-only">Actions</span></th></tr>
             </thead>
             <tbody id="hazard-rows"></tbody>
           </table>
@@ -93,25 +113,38 @@
       </section>
 
       <section class="block">
-        <h2>Add road photos</h2>
+        <div class="block-head">
+          <h2>Photos from the drone <span id="frame-count" class="count"></span></h2>
+          <p class="muted">Select a photo to see what the camera saw. Open it to follow every step the software ran on it.</p>
+        </div>
+        <div id="filmstrip" class="filmstrip"></div>
+      </section>
+
+      <section class="block">
+        <div class="block-head">
+          <h2>Add road photos</h2>
+          <p class="muted">Each photo is analyzed as soon as it arrives. Photos taken straight down from a known height can be measured.</p>
+        </div>
         <form id="upload-form" class="upload">
           <label id="drop" class="drop" for="files">
             <input id="files" type="file" accept="image/*" multiple>
-            <span id="drop-text">Drop JPEG or PNG frames here, or choose files</span>
+            <span id="drop-text">Drop JPEG or PNG photos here, or choose files</span>
           </label>
           <details class="gps">
-            <summary>Add a GPS position for these photos</summary>
+            <summary>Add where and how high these photos were taken</summary>
             <div class="gps-fields">
               <label>Latitude <input name="latitude" inputmode="decimal" placeholder="40.7449"></label>
               <label>Longitude <input name="longitude" inputmode="decimal" placeholder="-74.0256"></label>
-              <label>Altitude (m) <input name="altitude_m" inputmode="decimal" placeholder="10"></label>
-              <label>Heading (deg) <input name="heading_deg" inputmode="decimal" placeholder="0"></label>
-              <label>Gimbal tilt (deg) <input name="tilt_deg" inputmode="decimal" placeholder="0"></label>
+              <label>Height above road (m) <input name="altitude_m" inputmode="decimal" placeholder="10"></label>
+              <label>Heading (degrees) <input name="heading_deg" inputmode="decimal" placeholder="0"></label>
+              <label>Camera tilt (degrees) <input name="tilt_deg" inputmode="decimal" placeholder="0"></label>
             </div>
-            <p class="hint">Without altitude the system can't measure size, so severity is marked uncertain.</p>
+            <p class="hint">Without a height the system can't tell how big a defect is, so its severity is marked uncertain.</p>
           </details>
-          <button class="btn btn-ink" type="submit" id="upload-btn" disabled>Upload and analyze</button>
-          <span id="upload-status" class="muted" aria-live="polite"></span>
+          <div class="upload-actions">
+            <button class="btn btn-ink" type="submit" id="upload-btn" disabled>Upload and analyze</button>
+            <span id="upload-status" class="muted" aria-live="polite"></span>
+          </div>
         </form>
       </section>
     </section>
@@ -122,6 +155,8 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
         integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="{{ url_for('static', filename='js/severity.js') }}"></script>
+<script src="{{ url_for('static', filename='js/basemap.js') }}"></script>
 <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
 </body>
 </html>

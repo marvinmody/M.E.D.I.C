@@ -1,36 +1,45 @@
+{%- macro sign(level, size=13) -%}
+{%- set colors = {'high': '#c62d26', 'moderate': '#dd6b14', 'low': '#3d7c52'} -%}
+<svg width="{{ size }}" height="{{ size }}" viewBox="0 0 20 20" aria-hidden="true">
+{%- if level == 'high' %}<polygon points="6.2,1 13.8,1 19,6.2 19,13.8 13.8,19 6.2,19 1,13.8 1,6.2" fill="{{ colors.high }}"/><polygon points="7.1,3.2 12.9,3.2 16.8,7.1 16.8,12.9 12.9,16.8 7.1,16.8 3.2,12.9 3.2,7.1" fill="none" stroke="#fff" stroke-width="1.3"/>
+{%- elif level == 'moderate' %}<polygon points="10,0.6 19.4,10 10,19.4 0.6,10" fill="{{ colors.moderate }}"/>
+{%- elif level == 'low' %}<circle cx="10" cy="10" r="8.7" fill="{{ colors.low }}"/>
+{%- else %}<circle cx="10" cy="10" r="8" fill="#eceeea" stroke="#868c92" stroke-width="2.2" stroke-dasharray="3.3 2.3"/>{% endif -%}
+</svg>
+{%- endmacro -%}
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MEDIC report: inspection {{ inspection.id }}</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap">
 <style>
-  :root { --ink: #1d2226; --muted: #5e656c; --line: #cdd0ca; --asphalt: #23272b; --paint: #f2c230;
-          --high: #c62d26; --moderate: #e2701a; --low: #3f7f55; --uncertain: #8b9096; }
+  :root { --ink: #1a1e21; --muted: #586067; --line: #c9cdc6; --asphalt: #1e2225; --paint: #f2c230;
+          --high: #c62d26; --moderate: #dd6b14; --low: #3d7c52; --uncertain: #868c92;
+          --display: "Barlow Condensed", "Arial Narrow", sans-serif; }
   * { box-sizing: border-box; }
-  body { font: 14px/1.5 "Overpass", "Segoe UI", system-ui, sans-serif; color: var(--ink);
-         margin: 0; background: #e8e9e4; font-variant-numeric: tabular-nums; }
+  body { font: 14px/1.5 "Barlow", "Segoe UI", system-ui, sans-serif; color: var(--ink);
+         margin: 0; background: #e4e6e1; font-variant-numeric: tabular-nums; }
   .page { max-width: 1000px; margin: 24px auto; background: #fff; padding: 36px 44px;
           border: 1px solid var(--line); }
   header { display: flex; justify-content: space-between; align-items: flex-start;
            padding-bottom: 16px; margin-bottom: 22px; position: relative; }
   header::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px;
            background: repeating-linear-gradient(90deg, var(--paint) 0 34px, transparent 34px 58px), var(--asphalt); }
-  h1 { font-size: 22px; font-weight: 800; margin: 0 0 4px; }
-  h2 { font-size: 16px; font-weight: 800; margin: 28px 0 10px; }
+  h1 { font-family: var(--display); font-size: 30px; font-weight: 600; line-height: 1.1; margin: 0 0 6px; }
+  h2 { font-family: var(--display); font-size: 21px; font-weight: 600; margin: 28px 0 10px; }
   .muted { color: var(--muted); }
-  .brand { font-weight: 800; letter-spacing: .06em; text-align: right; }
+  .brand { font-family: var(--display); font-size: 24px; font-weight: 700; letter-spacing: .08em; text-align: right; line-height: 1.1; }
   .cards { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
   .card { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; }
-  .card b { display: block; font-size: 22px; font-weight: 800; }
+  .card b { display: flex; align-items: center; gap: 6px; font-family: var(--display); font-size: 28px; font-weight: 600; line-height: 1.1; }
   .card span { color: var(--muted); font-size: 12px; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
   th { font-size: 12px; font-weight: 600; color: var(--muted); border-bottom-width: 2px; }
-  .sev { display: inline-block; padding: 1px 8px; border-radius: 10px; color: #fff; font-size: 12px; font-weight: 600; }
-  .sev.high { background: var(--high); } .sev.moderate { background: var(--moderate); }
-  .sev.low { background: var(--low); } .sev.uncertain { background: var(--uncertain); }
+  .sev { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; white-space: nowrap; }
+  .sev svg { flex-shrink: 0; }
   .thumb { width: 96px; height: 72px; object-fit: cover; border-radius: 4px; border: 1px solid var(--line); }
   .flag { color: #8f5300; font-size: 12px; }
   ul.notes { margin: 6px 0; padding-left: 18px; }
@@ -63,11 +72,11 @@
 
   <div class="cards">
     <div class="card"><b>{{ summary.hazards }}</b><span>hazards</span></div>
-    <div class="card"><b style="color:var(--high)">{{ summary.by_severity.high }}</b><span>high</span></div>
-    <div class="card"><b style="color:var(--moderate)">{{ summary.by_severity.moderate }}</b><span>moderate</span></div>
-    <div class="card"><b style="color:var(--low)">{{ summary.by_severity.low }}</b><span>low</span></div>
-    <div class="card"><b>{{ summary.needs_review }}</b><span>need review</span></div>
-    <div class="card"><b>{{ summary.frames }}</b><span>frames ({{ summary.frames_skipped }} skipped)</span></div>
+    <div class="card"><b>{{ sign("high", 18) }}{{ summary.by_severity.high }}</b><span>high, repair soon</span></div>
+    <div class="card"><b>{{ sign("moderate", 18) }}{{ summary.by_severity.moderate }}</b><span>moderate</span></div>
+    <div class="card"><b>{{ sign("low", 18) }}{{ summary.by_severity.low }}</b><span>low</span></div>
+    <div class="card"><b>{{ summary.needs_review }}</b><span>need a second look</span></div>
+    <div class="card"><b>{{ summary.frames }}</b><span>photos ({{ summary.frames_skipped }} set aside)</span></div>
   </div>
 
   <h2>Repair priority</h2>
@@ -80,7 +89,7 @@
         <td>{{ loop.index }}</td>
         <td>{% if h.image_id %}<img class="thumb" src="/hazards/{{ h.id }}/crop.jpg" alt="hazard {{ h.id }}">{% endif %}</td>
         <td><b>{{ h.category|title }}</b> #{{ h.id }}<br><span class="muted">{{ h.source }}{% if h.confidence %}, conf {{ '%.2f'|format(h.confidence) }}{% endif %}</span></td>
-        <td><span class="sev {{ h.severity }}">{{ h.severity }}</span></td>
+        <td><span class="sev">{{ sign(h.severity) }}{{ h.severity|capitalize }}</span></td>
         <td>{% if h.length_m %}{{ '%.2f'|format(h.length_m) }} m{% if h.area_m2 %}<br><span class="muted">{{ '%.2f'|format(h.area_m2) }} m&sup2;</span>{% endif %}{% else %}<span class="muted">not measured</span>{% endif %}</td>
         <td>{% if h.latitude is not none %}<a href="https://www.openstreetmap.org/?mlat={{ h.latitude }}&mlon={{ h.longitude }}#map=20/{{ h.latitude }}/{{ h.longitude }}">{{ '%.6f'|format(h.latitude) }}, {{ '%.6f'|format(h.longitude) }}</a>
             {% if h.location_quality and h.location_quality != 'good' %}<br><span class="flag">location {{ h.location_quality }}</span>{% endif %}
