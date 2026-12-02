@@ -188,11 +188,15 @@ async function selectInspection(id) {
   renderInspectionList();
   $("empty").hidden = true;
   $("inspection").hidden = false;
-  // a demo mission may still be flying for this inspection (e.g. after a reload)
-  try {
-    const m = await api(`/missions/${id}`);
-    if (isLive(m)) state.mission = m;
-  } catch (_) { /* no mission for this inspection */ }
+  // a demo mission may still be flying for this inspection (e.g. after a reload).
+  // A finished inspection can't have one, so there is nothing to ask for.
+  const listed = state.inspections.find((i) => i.id === id);
+  if (!listed || listed.status !== "complete") {
+    try {
+      const m = await api(`/missions/${id}`);
+      if (isLive(m)) state.mission = m;
+    } catch (_) { /* no mission for this inspection */ }
+  }
   try {
     await loadInspection(id);
   } catch (err) {
@@ -339,10 +343,13 @@ function renderMission() {
   const fill = $("progress-fill");
   const label = $("mission-label");
   if (!m || m.inspection_id !== state.currentId || m.state === "complete") {
+    // clear the bar at once, animating it back to zero looks like a rewind
+    fill.style.transition = "none";
     fill.style.width = "0";
     label.textContent = "";
     return;
   }
+  fill.style.transition = "";
   const total = m.frames_total || 0;
   label.textContent = {
     queued: "Starting the demo mission",

@@ -384,7 +384,9 @@ input:focus-visible, select:focus-visible { outline: 3px solid rgba(0, 113, 227,
 .count { font-size: 1rem; font-weight: 400; letter-spacing: 0; color: var(--text-3); margin-left: 0.15rem; }
 
 /* ---- repair list */
-.table-wrap { overflow-x: auto; background: var(--surface); border-radius: var(--r-card); padding: 0.35rem 0; }
+/* position: relative keeps the hidden screen-reader labels in the header inside
+   the scroll box, otherwise they widen the whole page on a narrow screen */
+.table-wrap { position: relative; overflow-x: auto; background: var(--surface); border-radius: var(--r-card); padding: 0.35rem 0; }
 table.hazards { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
 .hazards th {
   text-align: left;
@@ -545,6 +547,7 @@ table.hazards { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
   .stop:nth-child(4) { border-left: 1px solid var(--hairline-soft); }
   .stop:nth-child(odd) { border-left: 0; }
   .topbar .brand-sub, .topbar .detector { display: none; }
+  .map-legend .muted { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .progress-fill, .btn, .drop { transition: none; }
