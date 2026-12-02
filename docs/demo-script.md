@@ -5,22 +5,21 @@ under each step are what we say, not something to read word for word.
 
 ## Before people arrive
 
-1. Start the server from the repo folder with the trained model:
+1. Start the server from the repo folder:
 
    ```powershell
    .venv\Scripts\activate
-   $env:MEDIC_DETECTOR = "models/rdd2022-yolov8n.pt"
    python backend/main.py
    ```
 
-   In cmd.exe the middle line is `set MEDIC_DETECTOR=models/rdd2022-yolov8n.pt`.
+   It finds the trained model in `models/` by itself. Without the model file
+   it still runs, with the OpenCV detector for everything. Skip step 6 below
+   in that case.
 
-   Without the model file it still runs, with the OpenCV detector for
-   everything. Skip step 6 below in that case.
-
-2. Open http://127.0.0.1:5000 in Chrome. The top bar should say "Photos
-   analyzed with rdd2022-yolov8n, demo flight with baseline-opencv". Check
-   the map loads, since the map tiles need internet.
+2. Open http://127.0.0.1:5000 in Chrome. It opens on the screen for adding
+   photos. The top bar should say "Photos analyzed with rdd2022-yolov8n, demo
+   flight with baseline-opencv". Fly one demo mission and check the map
+   loads, since the map tiles need internet.
 3. In a second terminal, run `python scripts/load_real_samples.py` once. It
    puts 12 real drone photos into an inspection for step 6.
 4. Fly one demo mission ahead of time. If anything misbehaves during the live
@@ -124,12 +123,20 @@ Click **Real road photos, RDD2022 drone test set** in the list.
 - These are real drone photos from RDD2022, a public road damage dataset from
   the University of Tokyo. We trained a YOLO model on about 21,000 of its
   photos. These 12 come from the test split, so the model never saw them.
-- Click the top hazard: a real pothole, found at 92% confidence.
+- The page is laid out differently from the flight. These photos have no GPS,
+  so there is no map. The photo itself is shown large, with a red outline
+  around each pothole, blue around each crack, and dashed yellow around
+  anything the model was unsure about.
+- Click the top hazard in the repair list: a real pothole, found at 92%
+  confidence. With no sizes to compare, the bars in the list show how sure
+  the model is.
 - Click photo 4 and then **See every step**. Step 3 shows what the model
   actually sees, the photo scaled to 640 by 640 with gray padding.
-- These photos have no GPS or altitude, so the map explains there's nothing
-  to place, and every hazard is "uncertain" because there's no way to turn
-  pixels into meters. That's what our own flights will add.
+- Every hazard is "uncertain" because without a flying height there's no way
+  to turn pixels into meters. That's what our own flights will add.
+- If there is time, do it live. Click **Inspect road photos**, choose a few
+  road photos and click **Analyze**. They are checked one at a time while
+  everyone watches, and each one is saved to the database.
 - Be straight about the numbers. On 4,561 test photos it finds about a third
   of the labeled defects when it is confident, and about half if we count
   the ones it flags for review. When it does report something it is right 85%
