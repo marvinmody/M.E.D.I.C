@@ -1,22 +1,32 @@
 # Demo script
 
-A five minute walk through the software, in the order we show it. The lines
+A six minute walk through the software, in the order we show it. The lines
 under each step are what we say, not something to read word for word.
 
 ## Before people arrive
 
-1. Start the server from the repo folder:
+1. Start the server from the repo folder with the trained model:
 
-   ```bash
+   ```powershell
+   .venv\Scripts\activate
+   $env:MEDIC_DETECTOR = "models/rdd2022-yolov8n.pt"
    python backend/main.py
    ```
 
-2. Open http://127.0.0.1:5000 in Chrome. Check the map loads, since the map
-   tiles need internet.
-3. Fly one demo mission ahead of time. If anything misbehaves during the live
+   In cmd.exe the middle line is `set MEDIC_DETECTOR=models/rdd2022-yolov8n.pt`.
+
+   Without the model file it still runs, with the OpenCV detector for
+   everything. Skip step 6 below in that case.
+
+2. Open http://127.0.0.1:5000 in Chrome. The top bar should say "Photos
+   analyzed with rdd2022-yolov8n, demo flight with baseline-opencv". Check
+   the map loads, since the map tiles need internet.
+3. In a second terminal, run `python scripts/load_real_samples.py` once. It
+   puts 12 real drone photos into an inspection for step 6.
+4. Fly one demo mission ahead of time. If anything misbehaves during the live
    run, that finished inspection is still in the list to fall back on.
-4. To start from an empty list, stop the server, delete `backend/medic.db` and
-   the `backend/uploads` folder, and start it again.
+5. To start from an empty list, stop the server, move `backend/medic.db` and
+   the `backend/uploads` folder somewhere else, and start it again.
 
 ## 1. The problem (30 seconds)
 
@@ -32,84 +42,115 @@ Click **Fly demo mission**.
 - The drone isn't built yet, so this is a simulated flight along Hudson
   Street next to campus. The coordinates are real, the road images are
   generated.
-- Each frame goes through the same software the drone will run. Point at the
-  yellow dashed flight path growing on the map and the hazards appearing,
-  colored by severity: red high, orange moderate, green low.
-- Point at the filmstrip. Frame 4 says "skipped: blurry". We blurred it on
-  purpose to show that a bad picture is kept on record but never turns into a
-  bad report.
-- Later frames say "no GPS" and "stale GPS". Those are also injected on
+- Point at the dark band at the top, the process road. It is the whole
+  pipeline in one line: photos taken, sharp enough to check, defects
+  spotted, hazards on record, and how many to fix first. The little drone
+  moves along it as the flight goes.
+- On the map the yellow dashed line is the flight path. Hazards appear as
+  sign shapes: a red octagon like a stop sign is high, an orange diamond like
+  a warning sign is moderate, a green circle is low.
+- Point at the photo strip. Photo 4 says "Blurry". We blurred it on purpose
+  to show that a bad picture is kept on record but never turns into a bad
+  report. That is the "1 blurry, set aside" under the second stop.
+- Later photos say "no GPS" and "stale GPS". Those are also injected on
   purpose, and we come back to them below.
 
 ## 3. One hazard (45 seconds)
 
-Click the top row in **Repair priority**. The list is sorted worst first.
+When the flight ends, the worst hazard opens on the right by itself. The
+repair list underneath is sorted worst first.
 
-- The close-up on the right is cropped from the drone frame.
+- The close-up is cropped from the drone photo.
 - The size is in real meters, worked out from the altitude and camera angle.
   The severity comes from that size, not from how confident the detector is.
-- "Seen 2 times" means two overlapping frames saw the same pothole. It is
-  merged into one record instead of being reported twice.
+- "Seen in 2 photos" means two overlapping photos saw the same defect. It is
+  merged into one record instead of being reported twice. The process road
+  says how many repeat sightings were merged.
 - An operator can confirm it, dismiss it or change the severity.
 
-## 4. How it was found (2 minutes)
+## 4. How it was found (1.5 minutes)
 
 Click **See how it was found**. Use the down arrow to move through the steps.
 
-1. **Camera frame.** The picture as it came off the drone, plus where it was
-   taken and from what height.
+1. **The photo.** As it came off the drone, plus where it was taken and from
+   what height.
 2. **Quality check.** It measures detail and brightness first. This one is
    sharp, so it goes on.
 3. **Road surface.** Grass is blacked out and lane paint is ignored, so
    painted lines aren't mistaken for cracks.
-4. **Potholes.** Bright means darker than the road around it. The road edges
-   also glow because asphalt looks dark next to the sidewalk, but they're long
-   and thin, so the shape test throws them out. Only compact patches with a
-   sharp edge count.
+4. **Potholes.** Bright means darker than the road around it. Only compact
+   patches with a sharp edge count, which rules out shadows.
 5. **Cracks.** This filter lights up thin dark lines. Straight lines are
    removed because those are curbs and paint edges. Real cracks wander.
-6. **Decisions.** Each detection has a confidence. High enough is reported,
-   in between is flagged for a person to check, low is dropped.
+6. **Decide what to report.** Each detection has a confidence. High enough
+   is reported, in between is flagged for a person to check, low is dropped.
 7. **Measure and grade.** Pixels to centimeters, then the severity rule.
-8. **Map.** The yellow box is the patch of road this frame covers. The pin is
-   placed from where the defect sits in the picture, so it marks the defect,
-   not the drone.
-9. **Record.** Every defect gets a permanent ID and waits locally until the
-   remote database confirms it has it, so nothing is lost if the connection
-   drops.
+8. **Place it on the map.** The yellow box is the patch of road this photo
+   covers. The pin is placed from where the defect sits in the picture, so it
+   marks the defect, not the drone.
+9. **Save the record.** Every defect gets a permanent ID and waits locally
+   until the remote database confirms it has it, so nothing is lost if the
+   connection drops.
 
-Press **N** to jump to the next frame if someone asks to see another one.
+Press **N** to jump to the next photo if someone asks to see another one.
 
 ## 5. Things going wrong (30 seconds)
 
-Go back to the dashboard and click the frame marked "no GPS".
+Go back to the dashboard and click the photo marked "no GPS".
 
-- The drone lost its GPS fix for that frame. The hazards are still saved, but
+- The drone lost its GPS fix for that photo. The hazards are still saved, but
   without a location, and flagged for review. We never fill in a fake
   position.
-- The "stale GPS" frame got a position reading that was 0.8 seconds old. The
+- The "stale GPS" photo got a position reading that was 0.8 seconds old. The
   position is kept but marked as less reliable.
 
-## 6. The report (30 seconds)
+## 6. Real road photos (1 minute)
+
+Click **Real road photos, RDD2022 drone test set** in the list.
+
+- These are real drone photos from RDD2022, a public road damage dataset from
+  the University of Tokyo. We trained a YOLO model on about 21,000 of its
+  photos. These 12 come from the test split, so the model never saw them.
+- Click the top hazard: a real pothole, found at 92% confidence.
+- Click photo 4 and then **See every step**. Step 3 shows what the model
+  actually sees, the photo scaled to 640 by 640 with gray padding.
+- These photos have no GPS or altitude, so the map explains there's nothing
+  to place, and every hazard is "uncertain" because there's no way to turn
+  pixels into meters. That's what our own flights will add.
+- Be straight about the numbers. On 4,561 test photos it finds about a third
+  of the labeled defects when it is confident, and about half if we count
+  the ones it flags for review. When it does report something it is right 85%
+  of the time. The hand-tuned detector from the demo flight found 3% on the
+  same kind of photos.
+
+## 7. The report (20 seconds)
 
 Click **Open report**. It is a printable list for a maintenance crew with
-close-ups, sizes and locations, worst first. The GeoJSON and KML buttons give
-the same hazards as map files that open in Google Earth or GIS software.
+close-ups, sizes and locations, worst first. The sign shapes still work on a
+black and white printer. GeoJSON and KML give the same hazards as map files
+that open in Google Earth or GIS software.
 
-## 7. What is real and what is next (30 seconds)
+## 8. What is real and what is next (30 seconds)
 
-- The detector shown is a hand-tuned baseline. On our synthetic test images
-  it finds about 86% of defects. Those numbers only show the software works,
-  not that it meets the 80% accuracy requirement.
-- Next: collect and label real road images in March, train the YOLO model,
+- Real: the processing, measuring, mapping and record keeping, and a model
+  trained and tested on real road photos.
+- Simulated: the flight, the GPS and the demo road images.
+- Next: fly and label our own footage in March, fine-tune the model on it,
   run everything on the Raspberry Pi 5 with the AI HAT+, and read real GPS
   from the flight controller.
 
 ## Questions we might get
 
-**Why not use YOLO already?** It needs labeled real images to train on. The
-code already supports a YOLO model and falls back to the baseline if a model
-file is broken.
+**Why does the demo flight use a different detector?** The model only knows
+real asphalt. On our generated images it finds none of the potholes, while
+the hand-tuned detector was built for them. Each one is used where it works,
+and the top bar says which is which.
+
+**Why is recall so low?** Most misses are cracks. They are long and thin, and
+RDD2022's labels box them inconsistently, so a reasonable detection often
+doesn't overlap the label enough to count. We trained for 12 epochs on a
+laptop and it was still improving. Training longer and adding our own photos
+are the next steps.
 
 **How accurate is the location?** In the simulation the pins land about
 0.4 m from where the simulator put each defect. The requirement is 5 m.
@@ -128,8 +169,11 @@ potholes are graded by their largest dimension.
 - **Map is blank.** No internet. The rest of the dashboard still works.
 - **The page stops updating.** Refresh it. A mission keeps running on the
   server even if the page is closed.
-- **"Backend not reachable" in the top bar.** The server isn't running. Start
+- **"Server not reachable" in the top bar.** The server isn't running. Start
   it with `python backend/main.py`.
+- **The top bar says baseline-opencv for photos.** The model file wasn't
+  found or `MEDIC_DETECTOR` wasn't set in that terminal. The server log says
+  which.
 - **Odd results after restarting the server several times on Windows.** Make
   sure only one copy of the server is running. Windows lets two of them share
   port 5000.
