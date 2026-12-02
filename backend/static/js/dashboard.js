@@ -1313,7 +1313,7 @@ function updateDropText() {
   renderPreviews(files);
   $("drop-title").textContent = files.length ? `${plural(files.length, "photo")} ready` : "Drop road photos here";
   $("drop-text").textContent = files.length
-    ? `${files.map((f) => f.name).slice(0, 3).join(", ")}${files.length > 3 ? ", ..." : ""}. Choose again to change them.`
+    ? `${files.map((f) => f.name).slice(0, 3).join(", ")}${files.length > 3 ? ` and ${files.length - 3} more` : ""}. Choose again to change them.`
     : "or choose files. JPEG or PNG, as many as you like.";
   $("upload-btn").disabled = !files.length;
   $("upload-btn").textContent = files.length ? `Analyze ${plural(files.length, "photo")}` : "Analyze photos";
