@@ -46,6 +46,10 @@
   /* gray map tiles so the hazards carry the color */
   --tile-filter: grayscale(1) contrast(0.86) brightness(0.97);
   --route-casing: #ffffff;
+  /* outlines on photos. The same colors medic/annotate.py draws in the report. */
+  --box-pothole: rgb(235, 80, 40);
+  --box-crack: rgb(30, 150, 235);
+  --box-review: rgb(255, 200, 0);
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI Variable Text", "Segoe UI",
           system-ui, sans-serif;
   --r-card: 12px;
@@ -477,10 +481,6 @@ input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); out
 
 /* the photo itself, large, when there are no positions to map */
 .viewer {
-  /* the outline colors are the ones medic/annotate.py draws on the thumbnails and the report */
-  --box-pothole: rgb(235, 80, 40);
-  --box-crack: rgb(30, 150, 235);
-  --box-review: rgb(255, 200, 0);
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
@@ -544,9 +544,9 @@ input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); out
 /* with one selected, the others keep their outline and name themselves on hover */
 .stage.has-pick .mark:not(.is-picked):not(:hover):not(:focus-visible) .mark-tag { display: none; }
 .map-key .box { width: 13px; height: 10px; border: 2px solid; border-radius: 2px; }
-.map-key .box.pothole { border-color: rgb(235, 80, 40); }
-.map-key .box.crack { border-color: rgb(30, 150, 235); }
-.map-key .box.review { border: 2px dashed rgb(255, 200, 0); }
+.map-key .box.pothole { border-color: var(--box-pothole); }
+.map-key .box.crack { border-color: var(--box-crack); }
+.map-key .box.review { border: 2px dashed var(--box-review); }
 
 /* path colors live here, not in the script, so they follow the theme */
 .route-casing { stroke: var(--route-casing); }
@@ -654,14 +654,19 @@ input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); out
   color: var(--text);
   position: relative;
 }
-.frame img {
+.frame .thumb {
+  position: relative;
   display: block;
-  width: 100%;
+  overflow: hidden;
   aspect-ratio: 16 / 10;
-  object-fit: cover;
   border-radius: var(--r-xs);
   background: var(--panel);
 }
+.frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* the same outlines as the large photo, without the names */
+.tmark { position: absolute; border: 1.5px solid var(--box-pothole); border-radius: 2px; pointer-events: none; }
+.tmark.crack { border-color: var(--box-crack); }
+.tmark.review { border: 1.5px dashed var(--box-review); }
 .frame .badge {
   position: absolute;
   top: 6px;
@@ -681,9 +686,9 @@ input:focus-visible, select:focus-visible { outline: 3px solid var(--focus); out
 .frame .cap b { font-weight: 500; }
 .frame .cap span { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .frame.skipped img { opacity: 0.45; filter: grayscale(1); }
-.frame[aria-pressed="true"] img { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent-fill); }
+.frame[aria-pressed="true"] .thumb { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent-fill); }
 .frame:focus-visible { outline: 0; }
-.frame:focus-visible img { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus); }
+.frame:focus-visible .thumb { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus); }
 .filmstrip .none { color: var(--text-2); font-size: 0.875rem; padding: 0.35rem 0.25rem; }
 
 /* ---- adding photos */

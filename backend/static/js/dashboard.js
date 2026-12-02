@@ -913,6 +913,30 @@ function positionNote(img) {
   return img.altitude_m != null ? `${img.altitude_m.toFixed(0)} m up` : "no height";
 }
 
+// Outlines on a thumbnail. The thumbnail crops the photo to 16:10 around its
+// middle, so a box is placed by where it falls inside that crop.
+const THUMB_SHAPE = 16 / 10;
+function drawThumbMarks(thumb, img) {
+  thumb.querySelectorAll(".tmark").forEach((el) => el.remove());
+  if (!img.width || !img.height) return;
+  const shape = img.width / img.height;
+  // the share of the photo the crop keeps, and where the crop starts, on each axis
+  const keepX = Math.min(1, THUMB_SHAPE / shape);
+  const keepY = Math.min(1, shape / THUMB_SHAPE);
+  const fromX = (1 - keepX) / 2;
+  const fromY = (1 - keepY) / 2;
+  for (const d of viewerMarks(img)) {
+    const [x1, y1, x2, y2] = d.bbox;
+    const mark = document.createElement("i");
+    mark.className = `tmark ${d.category === "crack" ? "crack" : "pothole"}` + (d.detection_status === "review" ? " review" : "");
+    mark.style.left = `${(100 * (x1 / img.width - fromX)) / keepX}%`;
+    mark.style.top = `${(100 * (y1 / img.height - fromY)) / keepY}%`;
+    mark.style.width = `${(100 * (x2 - x1)) / img.width / keepX}%`;
+    mark.style.height = `${(100 * (y2 - y1)) / img.height / keepY}%`;
+    thumb.appendChild(mark);
+  }
+}
+
 function renderFrames() {
   const strip = $("filmstrip");
   $("frame-count").textContent = state.images.length ? `(${state.images.length})` : "";
@@ -933,7 +957,7 @@ function renderFrames() {
       el.type = "button";
       el.className = "frame";
       el.dataset.id = img.id;
-      el.innerHTML = `<img alt="" loading="lazy" src="/images/${img.id}/file?variant=annotated&width=380"><span class="badge"></span><span class="cap"></span>`;
+      el.innerHTML = `<span class="thumb"><img alt="" loading="lazy" src="/images/${img.id}/file?variant=original&width=380"></span><span class="badge"></span><span class="cap"></span>`;
       el.onclick = () => select("frame", img.id);
       strip.appendChild(el);
     }
@@ -941,9 +965,12 @@ function renderFrames() {
     el.classList.toggle("skipped", skipped);
     el.setAttribute("aria-pressed", String(state.selected?.type === "frame" && state.selected.id === img.id));
     el.querySelector("img").alt = `Photo ${index + 1}`;
+    drawThumbMarks(el.querySelector(".thumb"), img);
+    // what is still on the record: a dismissed defect no longer counts
+    const found = viewerMarks(img).length;
     const badge = el.querySelector(".badge");
-    badge.className = "badge" + (skipped ? " skip" : img.defect_count ? "" : " zero");
-    badge.textContent = skipped ? titleCase(img.skipped_reason) : plural(img.defect_count, "defect");
+    badge.className = "badge" + (skipped ? " skip" : found ? "" : " zero");
+    badge.textContent = skipped ? titleCase(img.skipped_reason) : plural(found, "defect");
     el.querySelector(".cap").innerHTML = `<b>Photo ${index + 1}</b><span>${esc(skipped ? "set aside, not checked" : positionNote(img))}</span>`;
     existing.delete(img.id);
   });
