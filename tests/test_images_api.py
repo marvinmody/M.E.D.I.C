@@ -169,6 +169,23 @@ def test_every_sighting_is_stored(client, inspection, make_scene, jpeg_bytes):
     assert all(len(b["bbox"]) == 4 and b["hazard_id"] for b in boxes)
 
 
+def test_photo_list_carries_the_boxes_found_in_each_photo(client, inspection, make_scene, jpeg_bytes):
+    found = jpeg_bytes(make_scene(11, potholes=2, cracks=0, shadow=False, paint=False).image)
+    clean = jpeg_bytes(make_scene(12, potholes=0, cracks=0, shadow=False, paint=False).image)
+    first = upload(client, inspection, found, **telemetry()).get_json()["image"]
+    second = upload(client, inspection, clean, **telemetry(captured_at=1_800_000_002.0)).get_json()["image"]
+    photos = {p["id"]: p for p in client.get(f"/inspections/{inspection}/images").get_json()}
+    boxes = photos[first["id"]]["detections"]
+    assert len(boxes) == first["defect_count"] > 0
+    assert all(len(b["bbox"]) == 4 and b["hazard_id"] and b["review_status"] for b in boxes)
+    assert photos[second["id"]]["detections"] == [] and second["defect_count"] == 0
+
+    # dismissing the hazard shows on its box, so the page can stop outlining it
+    client.patch(f"/hazards/{boxes[0]['hazard_id']}", json={"review_status": "dismissed"})
+    again = client.get(f"/inspections/{inspection}/images").get_json()[0]["detections"]
+    assert again[0]["review_status"] == "dismissed"
+
+
 def test_report_says_which_photo_first_saw_each_hazard(client, inspection, make_scene, jpeg_bytes):
     data = jpeg_bytes(make_scene(11, potholes=2, cracks=0, shadow=False, paint=False).image)
     first = upload(client, inspection, data, **telemetry()).get_json()["image"]["id"]

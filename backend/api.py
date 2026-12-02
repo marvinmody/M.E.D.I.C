@@ -405,11 +405,25 @@ def upload_image(inspection_id: int):
 
 @api.get("/inspections/<int:inspection_id>/images")
 def inspection_images(inspection_id: int):
+    """The inspection's photos, oldest first. Each one carries the boxes found
+    in it, so a page can outline them without asking again for every photo."""
     with db() as conn:
         get_inspection(conn, inspection_id)
         rows = conn.execute("SELECT * FROM images WHERE inspection_id = ? ORDER BY id",
                             (inspection_id,)).fetchall()
-    return jsonify([row_to_dict(r) for r in rows])
+        found = conn.execute(
+            """SELECT d.id, d.image_id, d.hazard_id, d.category, d.confidence,
+                      d.detection_status, d.bbox, h.review_status
+               FROM detections d JOIN images m ON m.id = d.image_id
+               LEFT JOIN hazards h ON h.id = d.hazard_id
+               WHERE m.inspection_id = ? ORDER BY d.id""", (inspection_id,)).fetchall()
+    boxes: dict[int, list[dict]] = {}
+    for d in found:
+        boxes.setdefault(d["image_id"], []).append(row_to_dict(d))
+    images = [row_to_dict(r) for r in rows]
+    for image in images:
+        image["detections"] = boxes.get(image["id"], [])
+    return jsonify(images)
 
 
 def _image_row(image_id: int) -> dict:
