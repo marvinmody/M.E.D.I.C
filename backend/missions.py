@@ -59,13 +59,16 @@ def start_demo_mission():
     seed = data.get("seed")
     seed = int(seed) if isinstance(seed, int) and not isinstance(seed, bool) else int(time.time()) % 10000
     location = "Hudson St by Stevens campus (simulated)"
+    app = current_app._get_current_object()
+    pipeline = app.extensions.get("medic_demo_pipeline") or app.extensions["medic_pipeline"]
+    detector = pipeline.detector_info()["name"]
 
     with db() as conn:
         cur = conn.execute("INSERT INTO inspections (location, notes, uuid) VALUES (?, ?, ?)",
-                           (location, f"Demo mission, synthetic imagery, seed {seed}", str(uuid.uuid4())))
+                           (location, f"Demo mission over synthetic road images, seed {seed}, analyzed with {detector}",
+                            str(uuid.uuid4())))
         inspection_id = cur.lastrowid
 
-    app = current_app._get_current_object()
     status = {"inspection_id": inspection_id, "seed": seed, "state": "queued", "frames_done": 0}
     app.extensions.setdefault("medic_missions", {})[inspection_id] = status
     delay = float(app.config.get("DEMO_FRAME_DELAY", 0.4))
@@ -73,7 +76,7 @@ def start_demo_mission():
 
     def worker():
         try:
-            run_mission(app.config, app.extensions["medic_pipeline"], inspection_id, status,
+            run_mission(app.config, pipeline, inspection_id, status,
                         seed=seed, delay_s=delay, **sim_options)
         except Exception as exc:  # keep the error visible in the dashboard
             log.exception("demo mission %d failed", inspection_id)

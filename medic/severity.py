@@ -90,7 +90,8 @@ def grade(label: str, length_m: float) -> str:
 
 def estimate_severity(label: str, m: Measurement) -> Severity:
     if m.length_m is None:
-        why = "no ground scale" if "missing_calibration" in m.flags else "size could not be measured"
+        why = ("no flying height was recorded, so its size in meters is unknown"
+               if "missing_calibration" in m.flags else "its size could not be measured")
         return Severity("uncertain", why, needs_review=True)
 
     level = grade(label, m.length_m)

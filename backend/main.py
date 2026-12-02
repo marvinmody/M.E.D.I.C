@@ -7,6 +7,8 @@ Environment variables:
     MEDIC_DB          SQLite file (default backend/medic.db)
     MEDIC_UPLOAD_DIR  where uploaded and annotated frames are kept
     MEDIC_DETECTOR    "baseline" or a path to YOLO weights
+    MEDIC_DEMO_DETECTOR  detector for the simulated demo flight (default "baseline",
+                      "same" to use MEDIC_DETECTOR)
     MEDIC_API_KEY     if set, write requests need an X-API-Key header
     MEDIC_REMOTE_URL  remote MEDIC backend that /sync/push sends records to
     MEDIC_REMOTE_API_KEY  API key for that remote
@@ -49,6 +51,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         UPLOAD_DIR=os.environ.get("MEDIC_UPLOAD_DIR", str(BACKEND_DIR / "uploads")),
         LOG_DIR=os.environ.get("MEDIC_LOG_DIR", str(ROOT / "logs")),
         DETECTOR=os.environ.get("MEDIC_DETECTOR", "baseline"),
+        DEMO_DETECTOR=os.environ.get("MEDIC_DEMO_DETECTOR", "baseline"),
         API_KEY=os.environ.get("MEDIC_API_KEY") or None,
         REMOTE_URL=os.environ.get("MEDIC_REMOTE_URL") or None,
         REMOTE_API_KEY=os.environ.get("MEDIC_REMOTE_API_KEY") or None,
@@ -66,6 +69,13 @@ def create_app(overrides: dict | None = None) -> Flask:
     Path(app.config["UPLOAD_DIR"]).mkdir(parents=True, exist_ok=True)
     pipeline = InspectionPipeline(DetectorManager(app.config["DETECTOR"]))
     app.extensions["medic_pipeline"] = pipeline
+    # The demo flight is made of synthetic road images. A model trained on real
+    # photos has never seen anything like them, so the demo keeps its own
+    # detector, the rule-based baseline unless MEDIC_DEMO_DETECTOR says otherwise.
+    demo = app.config["DEMO_DETECTOR"]
+    app.extensions["medic_demo_pipeline"] = (
+        pipeline if demo in ("", "same", app.config["DETECTOR"])
+        else InspectionPipeline(DetectorManager(demo)))
     app.register_blueprint(api)
     app.register_blueprint(missions)
     app.register_blueprint(sync)

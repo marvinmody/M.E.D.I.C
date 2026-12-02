@@ -17,3 +17,4 @@ data/rdd2022/
 # model weights are large, download them instead of committing
 models/*
 !models/README.md
+data/old-runs/

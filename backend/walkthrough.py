@@ -28,9 +28,21 @@ _lock = threading.Lock()
 CACHE_SIZE = 6
 
 
+def _pipeline_for(row: dict):
+    """The pipeline whose detector analyzed this frame, so the walkthrough
+    re-runs what actually happened (demo frames use the demo detector)."""
+    main = current_app.extensions["medic_pipeline"]
+    used = row.get("detector") or ""
+    for pipeline in (main, current_app.extensions.get("medic_demo_pipeline", main)):
+        if used.split(" ")[0] == pipeline.detector_info()["name"]:
+            return pipeline
+    return main
+
+
 def _explanation(image_id: int):
     """Recompute (or reuse) the explanation for a frame."""
-    pipeline = current_app.extensions["medic_pipeline"]
+    row = _image_row(image_id)
+    pipeline = _pipeline_for(row)
     key = (image_id, json.dumps(pipeline.detector_info(), sort_keys=True))
     cache = current_app.extensions.setdefault("medic_explain_cache", OrderedDict())
     with _lock:
@@ -38,7 +50,6 @@ def _explanation(image_id: int):
             cache.move_to_end(key)
             return cache[key]
 
-    row = _image_row(image_id)
     image = cv2.imread(str(_image_path(row, "original")))
     if image is None:
         raise ApiError("image file could not be read", 404)

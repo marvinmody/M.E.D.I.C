@@ -125,11 +125,13 @@ def inspection_summary(conn, inspection_id: int) -> dict:
 @api.get("/health")
 def health():
     manager = current_app.extensions["medic_pipeline"].detector
+    demo = current_app.extensions.get("medic_demo_pipeline")
     return jsonify({
         "status": "ok",
         "project": "MEDIC",
         "version": __version__,
         "detector": manager.info(),
+        "demo_detector": demo.detector_info() if demo is not None else manager.info(),
         "auth_required": bool(current_app.config.get("API_KEY")),
     })
 
@@ -144,6 +146,9 @@ def list_inspections():
             SELECT i.*,
                    (SELECT COUNT(*) FROM hazards h
                      WHERE h.inspection_id = i.id AND h.review_status != 'dismissed') AS hazard_count,
+                   (SELECT COUNT(*) FROM hazards h
+                     WHERE h.inspection_id = i.id AND h.review_status != 'dismissed'
+                       AND h.severity = 'high') AS high_count,
                    (SELECT COUNT(*) FROM images m WHERE m.inspection_id = i.id) AS image_count
             FROM inspections i ORDER BY i.id DESC
         """).fetchall()

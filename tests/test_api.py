@@ -221,3 +221,21 @@ def test_dashboard_page_served(client):
     assert resp.status_code == 200 and b"MEDIC" in resp.data
     assert client.get("/static/js/dashboard.js").status_code == 200
     assert client.get("/static/css/dashboard.css").status_code == 200
+    assert client.get("/static/js/severity.js").status_code == 200
+
+
+def test_inspection_list_counts_high_severity(client):
+    iid = make_inspection(client)
+    for severity in ("high", "high", "low"):
+        resp = client.post("/hazards", json={"inspection_id": iid, "category": "pothole",
+                                             "severity": severity, "description": "test"})
+        assert resp.status_code == 201
+    row = client.get("/inspections").get_json()[0]
+    assert row["hazard_count"] == 3 and row["high_count"] == 2
+
+
+def test_demo_flight_shares_the_detector_unless_told_otherwise(app_factory):
+    app = app_factory(DEMO_DETECTOR="same")
+    assert app.extensions["medic_demo_pipeline"] is app.extensions["medic_pipeline"]
+    body = app.test_client().get("/health").get_json()
+    assert body["demo_detector"]["name"] == body["detector"]["name"] == "baseline-opencv"
