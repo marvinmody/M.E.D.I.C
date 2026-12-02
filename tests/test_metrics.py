@@ -3,7 +3,8 @@
 import pytest
 
 from medic.boxes import iou
-from medic.metrics import Box, Evaluation, ThresholdSweep, choose_thresholds, describe, match
+from medic.metrics import (AveragePrecision, Box, Evaluation, ThresholdSweep, choose_thresholds,
+                           describe, match)
 
 
 def test_iou_basics():
@@ -80,6 +81,29 @@ def test_describe_matches_hand_calculation():
     assert d["min"] == 2 and d["max"] == 9
     assert d["p95"] == pytest.approx(8.3, abs=1e-6)
     assert describe([])["mean"] is None
+
+
+# ---- mean average precision (Section XII.C)
+
+def test_average_precision_matches_hand_calculation():
+    ap = AveragePrecision()
+    # two potholes; ranked detections are hit, false alarm, hit
+    ap.add_image([Box("pothole", (0, 0, 10, 10), 0.9), Box("pothole", (200, 200, 220, 220), 0.8),
+                  Box("pothole", (50, 50, 60, 60), 0.7)],
+                 [Box("pothole", (0, 0, 10, 10)), Box("pothole", (50, 50, 60, 60))])
+    # precision is 1 up to recall 0.5 (51 of the 101 points) and 2/3 beyond it (50 points)
+    assert ap.ap("pothole", 0.5) == pytest.approx((51 + 50 * 2 / 3) / 101)
+    summary = ap.summary()
+    assert summary["per_class"]["crack"]["ap50"] is None  # no cracks in the labels
+    assert summary["map50"] == pytest.approx(ap.ap("pothole", 0.5))
+
+
+def test_average_precision_drops_with_stricter_overlap():
+    ap = AveragePrecision()
+    ap.add_image([Box("crack", (0, 0, 100, 10), 0.9)], [Box("crack", (0, 0, 80, 10))])  # IoU 0.8
+    assert ap.ap("crack", 0.5) == pytest.approx(1.0) and ap.ap("crack", 0.75) == pytest.approx(1.0)
+    assert ap.ap("crack", 0.85) == 0.0
+    assert ap.summary()["map50_95"] == pytest.approx(0.7)  # hits at 0.50 to 0.80, misses at 0.85 to 0.95
 
 
 # ---- choosing confidence cut-offs (SG-06)

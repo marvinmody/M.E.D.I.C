@@ -156,6 +156,65 @@ def describe(values) -> dict:
     return {"n": n, "mean": mean, "min": vals[0], "max": vals[-1], "std": std, "p95": p95}
 
 
+# ---- mean average precision
+
+
+@dataclass
+class AveragePrecision:
+    """mAP@0.5 and mAP@0.5:0.95, which Section XII.C asks to be reported.
+
+    Needs every candidate box down to a low confidence, not only the reported
+    ones, because average precision is the area under the whole
+    precision-recall curve. Uses the 101 recall points COCO uses.
+    """
+    iou_thresholds: tuple = tuple(round(0.5 + 0.05 * i, 2) for i in range(10))
+    scored: dict = field(default_factory=dict)  # (class, IoU threshold) -> [(confidence, is a hit)]
+    gt_count: Counter = field(default_factory=Counter)
+
+    def add_image(self, preds: list[Box], gts: list[Box]) -> None:
+        for g in gts:
+            self.gt_count[g.label] += 1
+        for t in self.iou_thresholds:
+            pairs, _, _ = match(preds, gts, t, class_aware=True)
+            hits = {pi for pi, _, _ in pairs}
+            for i, p in enumerate(preds):
+                self.scored.setdefault((p.label, t), []).append((p.confidence, i in hits))
+
+    def ap(self, label: str, iou_threshold: float) -> float | None:
+        total = self.gt_count[label]
+        if total == 0:
+            return None
+        ranked = sorted(self.scored.get((label, iou_threshold), []), key=lambda item: -item[0])
+        curve, tp = [], 0
+        for n, (_, hit) in enumerate(ranked, 1):
+            tp += hit
+            curve.append((tp / total, tp / n))  # (recall, precision)
+        # precision at a recall level is the best precision at that recall or beyond
+        best, envelope = 0.0, []
+        for recall, precision in reversed(curve):
+            best = max(best, precision)
+            envelope.append((recall, best))
+        envelope.reverse()
+        area, k = 0.0, 0
+        for step in range(101):
+            level = step / 100
+            while k < len(envelope) and envelope[k][0] < level - 1e-12:
+                k += 1
+            area += envelope[k][1] if k < len(envelope) else 0.0
+        return area / 101
+
+    def summary(self) -> dict:
+        per_class = {}
+        for c in CLASSES:
+            values = [self.ap(c, t) for t in self.iou_thresholds]
+            per_class[c] = {"ap50": values[0],
+                            "ap50_95": None if values[0] is None else sum(values) / len(values)}
+        have = [v for v in per_class.values() if v["ap50"] is not None]
+        return {"map50": _ratio(sum(v["ap50"] for v in have), len(have)),
+                "map50_95": _ratio(sum(v["ap50_95"] for v in have), len(have)),
+                "per_class": per_class}
+
+
 # ---- choosing confidence cut-offs for a model
 
 

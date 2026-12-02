@@ -33,9 +33,12 @@ import cv2  # noqa: E402
 
 from medic.camera import CameraModel  # noqa: E402
 from medic.detectors import load_detector  # noqa: E402
-from medic.metrics import Box, Evaluation, describe, match  # noqa: E402
+from medic.detectors.base import apply_confidence_policy  # noqa: E402
+from medic.metrics import AveragePrecision, Box, Evaluation, describe, match  # noqa: E402
 from medic.quality import load_image  # noqa: E402
 from medic.severity import estimate_severity, grade, measure  # noqa: E402
+
+AP_FLOOR = 0.01  # average precision needs the candidates below the review cut-off too
 
 TARGETS = [  # (summary key, comparison, value, basis)
     ("classification_accuracy", ">=", 0.80, "mandatory, SYS-NFR-1"),
@@ -85,6 +88,10 @@ def main() -> None:
     detector = load_detector(args.detector)
 
     evaluation = Evaluation(iou_threshold=args.iou)
+    # only a model can list its low-confidence candidates, the OpenCV detector has none
+    low_floor = getattr(detector, "candidates", None)
+    average_precision = AveragePrecision() if low_floor else None
+    cut = detector.thresholds()
     by_condition = defaultdict(lambda: defaultdict(int))
     latencies = []
     severity_pairs = []
@@ -99,13 +106,19 @@ def main() -> None:
         image = load_image(data / item["image"])
         h, w = image.shape[:2]
         start = time.perf_counter()
-        detections = detector.detect(image)
+        if low_floor:
+            everything = apply_confidence_policy(low_floor(image, floor=AP_FLOOR), w, h, AP_FLOOR, AP_FLOOR)
+        else:
+            detections = detector.detect(image)
         latencies.append((time.perf_counter() - start) * 1000)
+        gts = [Box(o["label"], tuple(o["bbox"])) for o in item["objects"]]
+        if low_floor:
+            average_precision.add_image([Box(d.label, d.bbox, d.confidence) for d in everything], gts)
+            detections = apply_confidence_policy(everything, w, h, cut["accept"], cut["review"])
         if not args.include_review:
             detections = [d for d in detections if d.status == "accepted"]
 
         preds = [Box(d.label, d.bbox, d.confidence) for d in detections]
-        gts = [Box(o["label"], tuple(o["bbox"])) for o in item["objects"]]
         counts = evaluation.add_image(preds, gts)
         for cond in item["conditions"] or ["plain"]:
             for k in ("tp", "fp", "fn"):
@@ -147,6 +160,7 @@ def main() -> None:
     severity_agreement = (sum(a == b for a, b in severity_pairs) / len(severity_pairs)
                           if severity_pairs else None)
     timing = describe(latencies)
+    ap = average_precision.summary() if average_precision else None
 
     # ---- print
     source = dataset.get("source", "unknown")
@@ -159,6 +173,9 @@ def main() -> None:
     print(f"  precision                {pct(summary['precision'])}")
     print(f"  recall                   {pct(summary['recall'])}")
     print(f"  F1                       {pct(summary['f1'])}")
+    if ap:
+        print(f"  mAP@0.5                  {pct(ap['map50'])}")
+        print(f"  mAP@0.5:0.95             {pct(ap['map50_95'])}")
     print(f"  negative image FP rate   {pct(summary['negative_image_false_positive_rate'])}"
           f"   ({summary['negative_images']} defect-free images)")
     print(f"  identification rate      {pct(summary['identification_rate'])}")
@@ -206,6 +223,7 @@ def main() -> None:
                     "manifest_sha256": hashlib.sha256(manifest.read_bytes()).hexdigest()
                     if manifest.is_file() else None},
         "summary": summary,
+        "average_precision": ap,
         "severity_agreement": severity_agreement,
         "by_condition": conditions,
         "latency_ms": timing,
