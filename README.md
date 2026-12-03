@@ -60,7 +60,7 @@ background, so a dropped connection never loses anything.
 ## Features
 
 **Detection**
-- YOLOv8n trained on about 21,000 real road photos from RDD2022
+- YOLOv8n trained on about 22,000 real road photos: RDD2022 and three smaller sets of potholes seen up close and from a drone
 - Confidence cut-offs chosen per model from validation data instead of guessed
 - Anything the model is unsure about is kept but flagged for a person to check
 - Falls back to a built-in OpenCV detector if a model file is missing or broken
@@ -98,17 +98,17 @@ background, so a dropped connection never loses anything.
 | Part | Status |
 | --- | --- |
 | Processing, measuring, mapping, storage, sync | Real, and covered by tests |
-| Detection model | Real. Trained and tested on RDD2022 road photos |
+| Detection model | Real. Trained and tested on public road photos, see [docs/datasets.md](docs/datasets.md) |
 | Demo flight | Simulated. Real coordinates on Hudson St, generated road images |
 | Our own drone footage | Not yet. Data collection is planned for March 2027 |
 | Raspberry Pi, AI accelerator, flight controller | Not yet. The MAVLink reader is written but untested on hardware |
 | Severity thresholds | Proposed, waiting for team approval |
 
-Two things to keep in mind when reading any number in this repo. RDD2022 was
-shot from cars, motorbikes and one drone in China, so it is not our camera or
-our altitude. And numbers from the simulated flight only show that the
-software works. Neither is evidence yet for the 80% accuracy requirement
-(SYS-NFR-1).
+Two things to keep in mind when reading any number in this repo. The photos
+the model is trained and tested on were shot by other people from cars,
+motorbikes, phones and drones, so none of them is our camera or our
+altitude. And numbers from the simulated flight only show that the software
+works. Neither is evidence yet for the 80% accuracy requirement (SYS-NFR-1).
 
 ## Quick start
 
@@ -255,65 +255,137 @@ those still need to be drawn in a labeling tool.
 
 ### Results
 
+The model is `medic-yolov8n-v4`, and it is the one the server uses. It is
+YOLOv8n trained for 50 epochs on RDD2022 and on three smaller public sets of
+potholes photographed up close, full of water, and from a low-flying drone.
+[docs/datasets.md](docs/datasets.md) lists every dataset with its license,
+what we changed in it, and the ones we looked at and left out.
+
 On the 4,561 RDD2022 test photos the model never saw (885 potholes, 5,608
 cracks, 1,446 photos with no damage), matched one-to-one at IoU 0.5:
 
 | Detector | Precision | Recall | Pothole recall | Crack recall | False alarms on clean photos |
 | --- | --- | --- | --- | --- | --- |
 | OpenCV baseline (1,500 photo subset) | 0.2% | 3.2% | 2.7% | 3.3% | 99.4% |
-| YOLOv8n after 50 epochs, reported detections | 80.9% | 43.9% | 27.2% | 46.6% | 4.1% |
-| YOLOv8n after 50 epochs, including flagged for review | 67.6% | 60.6% | 42.8% | 63.4% | 9.5% |
+| YOLOv8n, reported detections | 80.2% | 43.4% | 31.5% | 45.3% | 3.7% |
+| YOLOv8n, including flagged for review | 66.0% | 59.8% | 44.5% | 62.3% | 11.3% |
 
-The model is `rdd2022-yolov8n-v3`, and it is the one the server uses. Its
-mAP@0.5 is 58.2% and its mAP@0.5:0.95 is 27.2%. For potholes alone they are
-49.6% and 21.2%, for cracks 66.7% and 33.2%. Reported means a confidence of
-0.41 or more, flagged for review means 0.24 to 0.41. Both cut-offs are picked
-on the validation photos, see
+Its mAP@0.5 is 57.4% and its mAP@0.5:0.95 is 27.1%. For potholes alone they
+are 49.2% and 21.7%, for cracks 65.7% and 32.4%. Reported means a confidence
+of 0.40 or more, flagged for review means 0.23 to 0.40. Both cut-offs are
+picked on the validation photos, see
 [Choosing the confidence cut-offs](#choosing-the-confidence-cut-offs).
 
-When the model reports something it is right four times out of five, for
-potholes (81%) as much as for cracks, and it almost never confuses the two.
-What it does not do is find most of them. It reports about one labeled
-pothole in four, and two in five when the ones flagged for review are
-counted. That is well short of the proposed 90% recall. Most potholes in
-these photos are small and far from the camera. Over both classes, recall is
-best where the camera is close to the road: 76% on the Chinese motorbike
-photos and 55% on the drone photos, against 17% on the Czech and 26% on the
-Indian dashcam photos.
+When the model reports something it is right four times out of five, and it
+almost never confuses a pothole with a crack. What it does not do is find
+most of them in these photos. It reports about one labeled pothole in three,
+and under half when the ones flagged for review are counted. That is well
+short of the proposed 90% recall. Most potholes in RDD2022 are small and far
+from the camera. Over both classes, recall is best where the camera is close
+to the road: 76% on the Chinese motorbike photos and 55% on the drone
+photos, against 17% on the Czech and 27% on the Indian dashcam photos.
 
-A photo taken standing on the road is not what the model was trained on. We
-tried one with three potholes in it. The model reported the dry one and
-missed the two that were full of water, at every image size we tried, so
-that is a gap in the training photos and not in the cut-offs.
+### Potholes photographed up close
+
+The model before this one, `rdd2022-yolov8n-v3`, was trained on RDD2022
+alone. A photo taken standing on the road is not what RDD2022 holds, and it
+showed. On a photo with three potholes that model reported the dry one and
+missed the two that were full of water, at every image size we tried. That
+was a gap in the training photos and not in the cut-offs, so we added photos
+of that kind and trained again. Pothole recall and precision of the reported
+detections, each model at its own cut-offs:
+
+| Test photos | Potholes | Recall before | Recall now | Precision before | Precision now |
+| --- | --- | --- | --- | --- | --- |
+| RDD2022 test, 4,561 photos | 885 | 27.2% | 31.5% | 81.4% | 78.2% |
+| Kent close-ups, 53 photos | 106 | 16.0% | 74.5% | 73.9% | 86.8% |
+| Low drone flights, 53 photos | 138 | 19.6% | 63.8% | 58.7% | 65.7% |
+| UNETI phone photos, 19 photos | 21 | 4.8% | 61.9% | 1 of 1 | 81.2% |
+| Bandung phone photos, 161 photos, not trained on | 263 | 42.6% | 67.3% | 66.7% | 79.4% |
+| Albania phone photos, 94 photos, not trained on | 23 | 30.4% | 47.8% | 63.6% | 37.9% |
+| India check, 438 photos, not trained on | 625 | 13.1% | 31.7% | 54.3% | 63.7% |
+
+The Kent, drone and UNETI rows are photos held back from the sets the model
+was trained on, with photos of the same spot kept on the same side. They
+show that it learned that kind of photo. The last three rows are sets
+neither model was trained on, and they show how much of that carries over:
+recall goes up on all three, and stays under the rows above. On the India
+check a "surface depression" has no class of ours, so a hole reported on one
+counts as a false alarm and precision reads low there for both models.
+
+On the Albania photos the new model raises more false alarms, 18 against 4.
+We looked at all 18. Three are on a labeled pothole with a box of another
+size, six on damage the labels call a crack or a broken edge, four on repair
+patches, two on the photographer's shadow, two on worn paint and one on a
+drain grate.
+
+We also ran both models on 39 photos from Wikimedia Commons, after writing
+down for each one what it shows. Of the 14 that clearly show a road pothole,
+the new model reports it in 12 and the old one in 5. The other two are
+flagged for review by both. Of the 8 that clearly show none, the new model
+raises a false alarm in 3 and the old one in 1: a footprint in fresh
+concrete (both models), a sunken manhole cover and holes in a rock.
+[docs/commons_check.csv](docs/commons_check.csv) has every photo with its
+author and license.
+
+On the photo with three potholes the new model reports all three, and a
+fourth box on a water-filled hole at the edge of the road.
+
+What it still gets wrong:
+
+- In the RDD2022 photos, where most potholes are small and far away, it
+  reports a third of them.
+- Things shaped like a hole can be reported as one: a sunken manhole cover,
+  a drain grate, a repair patch, a footprint in concrete, a dark shadow.
+- A pothole that fills most of the photo can get two overlapping boxes and
+  is then counted twice.
+- Crack recall on RDD2022 is a point lower than before, 45.3% against 46.6%.
+- Cracks photographed up close are mostly missed. On the Albania photos it
+  reports 12% of them.
 
 The validation score rose by a quarter of a point over the last five epochs,
-so training this model longer on the same photos will not close the gap. The
-weights are not in the repo, so train them as below.
+so training this model longer on the same photos will not close these gaps.
+More photos of what it gets wrong will, and `docs/datasets.md` says which
+set we would add next. The weights are not in the repo, so train them as
+below.
 
-Until 3 December this table showed two earlier models with a pothole recall
-of 56% and 62%. Those numbers were wrong. The dataset export they were
-trained and tested on calls its fourth class "pothole", but the boxes in it
-are worn lane lines, manhole covers and repair patches, and the real potholes
-are left out. We found this when a clear pothole photo came back with
-nothing. `prepare_rdd2022.py` now takes the labels from the official RDD2022
-files, and every number above comes from a model trained and tested on
-those. Crack recall was not affected: it was 45.9% then and is 46.6% now.
+Until 3 December the first table showed two earlier models with a pothole
+recall of 56% and 62%. Those numbers were wrong. The dataset export they
+were trained and tested on calls its fourth class "pothole", but the boxes
+in it are worn lane lines, manhole covers and repair patches, and the real
+potholes are left out. We found this when a clear pothole photo came back
+with nothing. `prepare_rdd2022.py` now takes the labels from the official
+RDD2022 files, and every number above comes from models trained and tested
+on those. Crack recall was not affected by the wrong labels: it was 45.9%
+then and 46.6% for the first model trained on the official ones.
 
 ### Training
 
 ```bash
 pip install -r requirements-yolo.txt
 python scripts/prepare_rdd2022.py
-python scripts/train_yolo.py --data data/rdd2022/data.yaml --base yolov8n.pt \
-    --epochs 50 --batch 32 --workers 2 --name rdd2022-yolov8n-v3
+python scripts/prepare_extra_datasets.py
+python scripts/train_yolo.py --data data/extra/data.yaml --base yolov8n.pt \
+    --epochs 50 --batch 32 --workers 2 --val-workers 0 --name medic-yolov8n-v4
 ```
 
 `prepare_rdd2022.py` downloads the RDD2022 photos (about 2.3 GB without
 Norway) and writes 21,161 training, 4,502 validation and 4,561 test photos.
 The labels come from the official RDD2022 archive. That is 13 GB, but only
-the small annotation files are read out of it. Fifty epochs take about three
-and a half hours on an RTX 4060 laptop GPU, and `--workers 2` keeps the
-memory use down on a 16 GB laptop. Keep the laptop plugged in and stop it
+the small annotation files are read out of it.
+
+`prepare_extra_datasets.py` downloads the five smaller sets (about 1.1 GB)
+and writes 969 training, 121 validation and 380 test photos to
+`data/extra/`, with a `data.yaml` that trains on both folders. Two of the
+five sets are never trained on and only add test photos. The extra training
+photos are about 4% of all training photos, so `data.yaml` lists their
+folder three times and the model sees each of them three times per epoch.
+The top of the script says what we left out of each set and why.
+
+Fifty epochs take about three and three quarter hours on an RTX 4060 laptop
+GPU. `--workers 2 --val-workers 0` keeps the memory use down on a 16 GB
+laptop. Without `--val-workers 0` the run can stop with an out of memory
+error at its first validation pass. Keep the laptop plugged in and stop it
 from going to sleep. Training runs at half speed on battery and stands still
 while the laptop sleeps. If a run is interrupted,
 `--resume data/generated/runs/<name>/weights/last.pt` continues it.
@@ -324,19 +396,26 @@ settings and library versions next to them.
 ### Choosing the confidence cut-offs
 
 ```bash
-python scripts/calibrate_thresholds.py --model models/rdd2022-yolov8n-v3.pt --data data/rdd2022 --write
+python scripts/calibrate_thresholds.py --model models/medic-yolov8n-v4.pt \
+    --data data/rdd2022 data/extra --write
 ```
 
-This runs the model over the validation photos and picks the lowest cut-off
-where reported detections are still right at least 80% of the time and at
-most 5% of defect-free photos get a false alarm. The values are saved next to
-the weights and used from then on.
+This runs the model over the validation photos of both folders and picks the
+lowest cut-off where reported detections are still right at least 80% of the
+time and at most 5% of defect-free photos get a false alarm. The values are
+saved next to the weights and used from then on.
 
 ### Evaluating
 
 ```bash
 python scripts/evaluate.py --data data/rdd2022 --annotations test_annotations.json \
-    --detector models/rdd2022-yolov8n-v3.pt
+    --detector models/medic-yolov8n-v4.pt
+python scripts/evaluate.py --data data/extra --annotations test_annotations.json \
+    --detector models/medic-yolov8n-v4.pt --condition kent
+
+python scripts/prepare_india_check.py
+python scripts/evaluate.py --data data/india_check --annotations test_annotations.json \
+    --detector models/medic-yolov8n-v4.pt
 ```
 
 Prints classification accuracy, precision, recall, F1, mAP@0.5,
@@ -344,6 +423,13 @@ mAP@0.5:0.95, the false alarm rate on defect-free photos, a confusion matrix
 and a breakdown by country, and saves it all as
 `MEDIC_MM-02_<date>_Trial01_<detector>_Evaluation.json` with the model
 checksum, thresholds and git commit.
+
+`--condition` picks one of the extra sets: `kent`, `uav_potholes`, `uneti`,
+`bandung` or `albania`. Measure them one at a time and read only the pothole
+row, except for `albania`, the one set with crack labels. `--include-review`
+also counts what was flagged for review, and `--trial` sets the number in
+the file name. The India check is a 3 GB download of photos we do not train
+on, see [docs/datasets.md](docs/datasets.md).
 
 ### Running with the model
 
@@ -394,7 +480,7 @@ medic/
   config.py         every threshold, with where it came from
 scripts/            command line tools used above
 tests/              pytest suite
-docs/               demo script and screenshot
+docs/               demo script, screenshots and the list of datasets
 models/             weights go here (not committed)
 ```
 
@@ -448,7 +534,7 @@ Image quality limits, severity rules and GPS timing are in `medic/config.py`.
 pytest
 ```
 
-About 190 tests, around 30 seconds. Test names start with the ID from our
+About 210 tests, around 20 seconds. Test names start with the ID from our
 Milestone 2.4 test plan that they cover, for example
 `test_ja09_four_timestamps_and_latency`.
 
@@ -461,7 +547,7 @@ Milestone 2.4 test plan that they cover, for example
 | SG-09, SG-10, SG-11 | `test_geo.py` |
 | SG-12, SG-13 | `test_pipeline.py`, `test_images_api.py` |
 | SG-14, SG-15 | `test_onboard.py` |
-| MM-01 (data collection) | `test_dataset.py` |
+| MM-01 (data collection) | `test_dataset.py`, `test_extra_datasets.py`, `test_india_check.py` |
 | MM-02, MM-03 (metric definitions) | `test_metrics.py` |
 | MM-06 to MM-09, MM-13, MM-14 | `test_api.py` |
 | MM-10, JA-09, JA-10, JA-12 | `test_sync.py` |
@@ -484,9 +570,28 @@ them have to be repeated with real data and hardware.
 
 Built by the MEDIC senior design team at Stevens Institute of Technology.
 
-The model is trained on RDD2022: Arya, Maeda, Ghosh, Toshniwal and Sekimoto,
-"RDD2022: A multi-national image dataset for automatic Road Damage
-Detection", 2022, licensed CC BY-SA 4.0. Detection uses
+The model is trained on photos other people published. Most are from
+RDD2022: Arya, Maeda, Ghosh, Toshniwal and Sekimoto, "RDD2022: A
+multi-national image dataset for automatic Road Damage Detection", 2022,
+licensed CC BY-SA 4.0. The rest are from three smaller sets:
+
+- An Annotated Water-Filled, and Dry Potholes Dataset, by Dib, Sirlantzis
+  and Howells (University of Kent), CC BY 4.0
+- Pothole UAV Image Dataset, by Pardede, Nugraha, Milenio and Premitasari
+  (Institut Teknologi Nasional Bandung), MIT
+- UNETI Road Damage Segmentation Dataset, by Le, Bui, Tran, Do, Nguyen, Tran
+  and Dao (University of Economics - Technology for Industries, Vietnam),
+  CC BY 4.0
+
+It is tested on photos from those four and from the Bandung Pothole Image
+Dataset (Jamaludin, CC BY 4.0), the Albanian road damage test set (Pysqyli,
+CC BY 4.0), RoadAb-India 2026 (Puneet, Saini, Pise, Easwaramoorthy and
+Upadhye, CC BY 4.0) and Wikimedia Commons. The full credits with links are
+in [docs/datasets.md](docs/datasets.md), and
+[docs/commons_check.csv](docs/commons_check.csv) names the author and
+license of every Commons photo.
+
+Detection uses
 [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics). Maps are
 [Leaflet](https://leafletjs.com) with tiles from
 [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
