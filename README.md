@@ -255,40 +255,49 @@ those still need to be drawn in a labeling tool.
 
 ### Results
 
-On the 4,561 RDD2022 test photos the model never saw, matched one-to-one at
-IoU 0.5:
+On the 4,561 RDD2022 test photos the model never saw (885 potholes, 5,608
+cracks, 1,446 photos with no damage), matched one-to-one at IoU 0.5:
 
 | Detector | Precision | Recall | Pothole recall | Crack recall | False alarms on clean photos |
 | --- | --- | --- | --- | --- | --- |
-| OpenCV baseline (1,500 photo subset) | 0.2% | 2.9% | 1.6% | 3.3% | 100% |
-| YOLOv8n after 12 epochs, reported detections | 80.6% | 40.7% | 55.9% | 36.4% | 4.2% |
-| YOLOv8n after 40 epochs, reported detections | 80.5% | 49.5% | 62.2% | 45.9% | 5.5% |
-| YOLOv8n after 40 epochs, including flagged for review | 68.5% | 64.2% | 71.6% | 62.1% | 14.0% |
+| OpenCV baseline (1,500 photo subset) | 0.2% | 3.2% | 2.7% | 3.3% | 99.4% |
+| YOLOv8n after 50 epochs, reported detections | 80.9% | 43.9% | 27.2% | 46.6% | 4.1% |
+| YOLOv8n after 50 epochs, including flagged for review | 67.6% | 60.6% | 42.8% | 63.4% | 9.5% |
 
-Correction, 2 December: the pothole numbers in this table are not valid, and
-the precision and recall columns include them. The dataset export both models
-were trained on calls its fourth class "pothole", but the boxes in it are
-worn lane lines, manhole covers and repair patches, and the real potholes are
-left out. We found this when a clear pothole photo came back with nothing.
-`prepare_rdd2022.py` now takes the labels from the official RDD2022 files and
-the model is being retrained on them. This table will be replaced when that
-run is done. The crack recall column is not affected.
-
-The 40 epoch model, `rdd2022-yolov8n-v2`, is the one the server uses. Its
-mAP@0.5 is 69.5% and its mAP@0.5:0.95 is 38.3%, up from 64.1% and 33.5% after
-12 epochs. Reported means a confidence of 0.42 or more (0.41 for the 12
-epoch model), flagged for review means 0.26 to 0.42. Both cut-offs are picked
+The model is `rdd2022-yolov8n-v3`, and it is the one the server uses. Its
+mAP@0.5 is 58.2% and its mAP@0.5:0.95 is 27.2%. For potholes alone they are
+49.6% and 21.2%, for cracks 66.7% and 33.2%. Reported means a confidence of
+0.41 or more, flagged for review means 0.24 to 0.41. Both cut-offs are picked
 on the validation photos, see
 [Choosing the confidence cut-offs](#choosing-the-confidence-cut-offs).
 
-When the model reports something it is right four times out of five, and it
-almost never confuses a pothole with a crack. It still misses half of what is
-labeled, mostly cracks, which is well short of the proposed 90% recall. False
-alarms on defect-free photos came out at 5.5% here, a little over the 5% the
-cut-off was chosen for. On the validation photos it was 4.8%. The validation
-score barely moved over the last six epochs, so training this model longer on
-the same photos will not close the gap. The weights are not in the repo, so
-train them as below.
+When the model reports something it is right four times out of five, for
+potholes (81%) as much as for cracks, and it almost never confuses the two.
+What it does not do is find most of them. It reports about one labeled
+pothole in four, and two in five when the ones flagged for review are
+counted. That is well short of the proposed 90% recall. Most potholes in
+these photos are small and far from the camera. Over both classes, recall is
+best where the camera is close to the road: 76% on the Chinese motorbike
+photos and 55% on the drone photos, against 17% on the Czech and 26% on the
+Indian dashcam photos.
+
+A photo taken standing on the road is not what the model was trained on. We
+tried one with three potholes in it. The model reported the dry one and
+missed the two that were full of water, at every image size we tried, so
+that is a gap in the training photos and not in the cut-offs.
+
+The validation score rose by a quarter of a point over the last five epochs,
+so training this model longer on the same photos will not close the gap. The
+weights are not in the repo, so train them as below.
+
+Until 3 December this table showed two earlier models with a pothole recall
+of 56% and 62%. Those numbers were wrong. The dataset export they were
+trained and tested on calls its fourth class "pothole", but the boxes in it
+are worn lane lines, manhole covers and repair patches, and the real potholes
+are left out. We found this when a clear pothole photo came back with
+nothing. `prepare_rdd2022.py` now takes the labels from the official RDD2022
+files, and every number above comes from a model trained and tested on
+those. Crack recall was not affected: it was 45.9% then and is 46.6% now.
 
 ### Training
 
