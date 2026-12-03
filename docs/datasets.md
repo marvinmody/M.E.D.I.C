@@ -13,12 +13,18 @@ this repo, the prepare scripts download them.
 | `kent` | An Annotated Water-Filled, and Dry Potholes Dataset. Close-ups, many full of water | 524 of 713 | CC BY 4.0 | training, validation, testing |
 | `uav_potholes` | Pothole UAV Image Dataset. A drone flying low over patched lanes | 500 | MIT | training, validation, testing |
 | `uneti` | UNETI Road Damage Segmentation Dataset. Phone photos in Vietnam | 191 of 1,095 | CC BY 4.0 | training, validation, testing |
+| `india_manholes` | RoadAb-India 2026, only the photos that show a manhole cover and no damage. Phone and dashboard photos of Indian streets | 94 of 2,074 | CC BY 4.0 | training, testing, as photos with no pothole |
+| `commons` | Photos from Wikimedia Commons: manhole covers in nine countries, storm drains, drain covers, and plain or patched road | 243 of 472 | each photo its own: CC0, CC BY, CC BY-SA or public domain | training, validation, testing, as photos with no pothole |
 | `bandung` | Bandung Pothole Image Dataset (BPID). Phone photos in sun, cloud, after rain and at night | 161 | CC BY 4.0 | testing only |
 | `albania` | Albanian road damage test set. Phone photos with the RDD2022 classes | 94 of 200 | CC BY 4.0 | testing only |
 
 `scripts/prepare_rdd2022.py` prepares the first one and
-`scripts/prepare_extra_datasets.py` the other five. The top of each script
+`scripts/prepare_extra_datasets.py` the other seven. The top of each script
 says what it changes and why.
+
+`india_manholes` and `commons` were added on 3 December, after
+`medic-yolov8n-v4` was trained. Only the trial model `medic-yolov8n-v5` was
+trained on them, and it did not replace v4. The main README says why.
 
 Credits:
 
@@ -39,12 +45,16 @@ Credits:
   University), Mendeley Data, 2026, https://doi.org/10.17632/rgymy6dwdd.1
 - Albanian road damage test set. Lirije Pysqyli, Zenodo, v1.0, 2026,
   https://doi.org/10.5281/zenodo.23351414
+- RoadAb-India 2026. The full credit is with the India check below.
+- Wikimedia Commons. Every photo has its own author and license.
+  [scripts/commons_photos.csv](../scripts/commons_photos.csv) lists them
+  with a link to each photo's page.
 
-CC BY 4.0 and MIT ask for credit. CC BY-SA 4.0 also asks that adapted
-material is shared under the same license. We do not pass the photos on, and
-the weights are not in the repo. If you share weights or results, credit the
-datasets above. `prepare_extra_datasets.py` writes the same credits to
-`data/extra/ATTRIBUTION.txt`.
+CC BY and MIT ask for credit. CC BY-SA also asks that adapted material is
+shared under the same license. We do not pass the photos on, and the weights
+are not in the repo. If you share weights or results, credit the datasets
+above. `prepare_extra_datasets.py` writes the same credits to
+`data/extra/ATTRIBUTION.txt` and puts a copy of the Commons list next to it.
 
 ## How we check a dataset before using it
 
@@ -74,8 +84,30 @@ What that found in the sets we use:
 - Drone set. The outlines are accurate. We turn them into boxes and split
   the photos again by flight time.
 - Albania. The archive on Zenodo holds 94 of the 200 photos.
-- Cracks are only labeled in RDD2022 and Albania. For the three sets we
-  train on, we added 99 crack boxes ourselves, see the top of
+- India manholes. 117 JPEG and PNG photos of RoadAb-India 2026 have only
+  manhole boxes, and we looked at all of them. 23 are left out. In 8 no
+  cover can be seen, only a round hole full of dirt, water or gravel. In 13
+  the road or the collar next to the cover is broken away. One has cracks
+  next to the cover and one is a second photo of the same cover. A pothole
+  reported on those would not be wrong. The set's table of places does not
+  match its photos: the batch it lists under Sangli in Maharashtra shows
+  Tamil shop signs and Tamil Nadu number plates. So we split by the batches
+  the photos are numbered in, one or two phones and one area each. The 42
+  photos of one batch are trained on, the 52 of the other batches are test
+  photos.
+- Commons. We fetched 472 photos from the categories for manhole covers in
+  nine countries, storm drains, drain covers, road patches, asphalt, speed
+  bumps and skid marks, and looked at every one. 243 are kept: a road,
+  pavement or other ground with a cover, a grate or nothing on it, and no
+  pothole, broken surface or clear crack. 197 of them show covers and
+  drains, 46 plain or patched road. The other 229 are left out: open
+  manholes, roadworks, cracked or broken road, unpaved tracks, drawings, old
+  photographs, indoor drains, and the "utility covers" that turned out to be
+  army caps. One author's photos in one category stay in one split, and a
+  fifth of the photos is held back for testing. None of them is among the 40
+  photos of the hand check below.
+- Cracks are only labeled in RDD2022 and Albania. For Kent, the drone set
+  and UNETI we added 99 crack boxes ourselves, see the top of
   `prepare_extra_datasets.py`. On the test photos of those sets, and on
   Bandung, read only the pothole numbers.
 
@@ -85,14 +117,19 @@ A model can do well on the test photos of the sets it was trained on and
 still miss a pothole in a photo from somewhere else. So a new model is also
 run on two groups of photos that no model of ours was trained on.
 
-**India check.** `scripts/prepare_india_check.py` takes the JPEG and PNG
-photos that have a pothole box from RoadAb-India 2026, 438 photos with 625
-potholes, and writes them to `data/india_check/`. We do not train on this
-set, because we have drawn and looked at the labels of only 60 of its
-photos. Manholes, patch failures and "surface depressions" have no class of
-ours and are left out, so a hole the model reports on a labeled depression
-counts as a false alarm. Read the pothole recall, and use precision only to
-compare two models.
+**India check.** RoadAb-India 2026 has 2,074 phone and dashboard photos of
+Indian streets (3 GB) with 639 potholes, and also manholes, patch failures
+and 1,837 "surface depressions" that have no class of ours.
+`scripts/prepare_india_check.py` takes the JPEG and PNG photos that have a
+pothole box, 438 photos with 625 potholes, and writes them to
+`data/india_check/`. We do not train on these, because we have drawn and
+looked at the pothole labels of only 60 of them. All but two of those boxes
+were on a pothole. The other classes are left out, so a hole the model
+reports on a labeled depression counts as a false alarm. Read the pothole
+recall, and use precision only to compare two models. The photos that show
+only manhole covers are the `india_manholes` set above, and none of them is
+in this check. 45 of the 438 check photos come from the batch whose manhole
+photos we train on.
 
 - RoadAb-India 2026: A Multi-Layer Road Abnormality Dataset with Object
   Annotations, Severity Labels, and Geospatial Context. Puneet, Saransh
@@ -124,11 +161,10 @@ We downloaded these and drew their labels.
 | Multi-Weather Pothole Detection (MWPD), Mendeley [s5hx9n2jc3](https://doi.org/10.17632/s5hx9n2jc3.2) | CC BY 4.0 | Stock agency watermarks on some photos. 855 original photos are blown up to 3,087 files by augmentation, and 137 of the originals are in more than one split |
 | BD-RoadDamage, Mendeley [rdmgxzcfsz](https://doi.org/10.17632/rdmgxzcfsz.1) | CC BY 4.0 | One folder per class, no boxes |
 | Ecuador Pavement Damage Dataset (EPDD), Zenodo [20454801](https://doi.org/10.5281/zenodo.20454801) | CC BY 4.0 | 1,295 phone photos. Pothole boxes on cracking, drain caps and mud, some boxes in the wrong place |
-| Road Damage Dataset: Potholes, Cracks and Manholes, Zenodo [18528034](https://doi.org/10.5281/zenodo.18528034) | CC BY 4.0 | 2,009 dashcam frames at 640 x 360 with 1,261 potholes and one crack class. The labels we looked at were right. Not used this time, the next one to add |
+| Road Damage Dataset: Potholes, Cracks and Manholes, Zenodo [18528034](https://doi.org/10.5281/zenodo.18528034) | CC BY 4.0 | 2,009 dashcam frames at 640 x 360 with 1,261 potholes and one crack class. The first labels we drew looked right. Then we looked at 70 pothole boxes up close, and about a third are on drain grates, square repair patches, kerb strips or crack lines. Not trained on. On its 352 frames with only a manhole label our model reports no pothole |
 | UAV-PDD2023, Zenodo [8429208](https://doi.org/10.5281/zenodo.8429208) | CC BY 4.0 | 2,440 drone photos at 2592 x 1944, only 195 potholes and they are small. Would have to be cut into tiles first |
 | Weather Adverse Road Defect Semantic Segmentation, Zenodo [20365503](https://doi.org/10.5281/zenodo.20365503) | CC BY 4.0 | 335 frames with masks, the defects are tiny and far away |
-| IRDD: Iraqi Road Damage Dataset, Zenodo [21167531](https://doi.org/10.5281/zenodo.21167531) | CC BY 4.0 | 8,479 dashcam frames with 2,169 potholes in the RDD2022 classes. Of the 8 pothole photos we drew, one box was on a drain grate and one on a large worn area. Needs a full look before it is used |
-| RoadAb-India 2026, Zenodo [21701636](https://doi.org/10.5281/zenodo.21701636) | CC BY 4.0 | 2,074 phone and dashboard photos from Indian streets, 3 GB. 639 potholes, and also manholes, patch failures and 1,837 "surface depressions" that have no class of ours. On the 60 pothole photos we drew, all but two boxes were on a pothole. Not trained on. Its pothole photos are the India check above |
+| IRDD: Iraqi Road Damage Dataset, Zenodo [21167531](https://doi.org/10.5281/zenodo.21167531) | CC BY 4.0 | 8,479 dashcam frames with 2,169 potholes in the RDD2022 classes. Of the 35 pothole boxes we looked at up close, about half are on wet stains, cracks or dark blotches. Not trained on |
 
 ## Not downloaded
 
