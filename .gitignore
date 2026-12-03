@@ -20,3 +20,5 @@ models/*
 data/old-runs/
 data/collected/
 data/spool/
+data/downloads/
+data/extra/
