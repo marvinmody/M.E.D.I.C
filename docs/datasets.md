@@ -3,7 +3,7 @@
 What the detector is trained and tested on, and the other public road damage
 datasets we looked at before choosing. We searched Zenodo, Mendeley Data,
 figshare and Hugging Face on 2 and 3 December 2026. None of the photos are in
-this repo, the two prepare scripts download them.
+this repo, the prepare scripts download them.
 
 ## What we use
 
@@ -79,6 +79,40 @@ What that found in the sets we use:
   `prepare_extra_datasets.py`. On the test photos of those sets, and on
   Bandung, read only the pothole numbers.
 
+## Two more checks, on photos from elsewhere
+
+A model can do well on the test photos of the sets it was trained on and
+still miss a pothole in a photo from somewhere else. So a new model is also
+run on two groups of photos that no model of ours was trained on.
+
+**India check.** `scripts/prepare_india_check.py` takes the JPEG and PNG
+photos that have a pothole box from RoadAb-India 2026, 438 photos with 625
+potholes, and writes them to `data/india_check/`. We do not train on this
+set, because we have drawn and looked at the labels of only 60 of its
+photos. Manholes, patch failures and "surface depressions" have no class of
+ours and are left out, so a hole the model reports on a labeled depression
+counts as a false alarm. Read the pothole recall, and use precision only to
+compare two models.
+
+- RoadAb-India 2026: A Multi-Layer Road Abnormality Dataset with Object
+  Annotations, Severity Labels, and Geospatial Context. Puneet, Saransh
+  Saini, Prathamesh Pise, Sathishkumar Veerappampalayam Easwaramoorthy and
+  Neelesh Shankar Upadhye (Indian Institute of Technology Madras, Sunway
+  University), Zenodo, v1.0.0, 2026, https://doi.org/10.5281/zenodo.21701636,
+  CC BY 4.0
+
+**Photos from Wikimedia Commons.** 40 photos picked evenly from the
+"Potholes" category and its categories for the United States, the United
+Kingdom, India, Germany and Canada, taking only JPEG files under CC0, CC BY,
+CC BY-SA or in the public domain. They have no labels. Before any model ran
+on them we wrote down for each photo whether it clearly shows a road
+pothole (14), clearly shows none (8), or is unclear (17: sinkholes, filled
+holes, a pothole behind a barrier). One turned out to be a copy of a Kent
+training photo and is not counted. Then we looked at what each model drew.
+[commons_check.csv](commons_check.csv) lists every photo with its author,
+license and link, what we wrote down, and what the models reported. The
+photos themselves are not in the repo.
+
 ## Looked at and not used
 
 We downloaded these and drew their labels.
@@ -94,7 +128,7 @@ We downloaded these and drew their labels.
 | UAV-PDD2023, Zenodo [8429208](https://doi.org/10.5281/zenodo.8429208) | CC BY 4.0 | 2,440 drone photos at 2592 x 1944, only 195 potholes and they are small. Would have to be cut into tiles first |
 | Weather Adverse Road Defect Semantic Segmentation, Zenodo [20365503](https://doi.org/10.5281/zenodo.20365503) | CC BY 4.0 | 335 frames with masks, the defects are tiny and far away |
 | IRDD: Iraqi Road Damage Dataset, Zenodo [21167531](https://doi.org/10.5281/zenodo.21167531) | CC BY 4.0 | 8,479 dashcam frames with 2,169 potholes in the RDD2022 classes. Of the 8 pothole photos we drew, one box was on a drain grate and one on a large worn area. Needs a full look before it is used |
-| RoadAb-India 2026, Zenodo [21701636](https://doi.org/10.5281/zenodo.21701636) | CC BY 4.0 | 2,074 phone and dashboard photos from Indian streets, 3 GB. 639 potholes, and also manholes, patch failures and 1,837 "surface depressions" that have no class of ours. On the 60 pothole photos we drew, all but two boxes were on a pothole. Not in our scripts yet. We use its 438 JPEG and PNG pothole photos as one more check of a new model |
+| RoadAb-India 2026, Zenodo [21701636](https://doi.org/10.5281/zenodo.21701636) | CC BY 4.0 | 2,074 phone and dashboard photos from Indian streets, 3 GB. 639 potholes, and also manholes, patch failures and 1,837 "surface depressions" that have no class of ours. On the 60 pothole photos we drew, all but two boxes were on a pothole. Not trained on. Its pothole photos are the India check above |
 
 ## Not downloaded
 

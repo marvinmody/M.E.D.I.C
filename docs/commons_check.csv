@@ -1,0 +1,41 @@
+number,page,author,license,judged before any model ran,what the photo shows,v3 potholes reported,v3 potholes for review,v4 potholes reported,v4 potholes for review,outcome
+1,https://commons.wikimedia.org/wiki/File:169th_St_81st_Av_td_(2019-07-11)_05.jpg,Tdorante10,CC BY-SA 4.0,pothole,"small pothole next to a drain, cracked road",1,1,1,0,both find it
+2,https://commons.wikimedia.org/wiki/File:2003-08-18_Sink_hole_in_the_parking_lot.jpg,Ildar Sagdejev ( Specious ),CC BY-SA 4.0,unclear,,0,0,0,0,
+3,"https://commons.wikimedia.org/wiki/File:2016-08-13_16_27_09_View_southwest_along_Lake_Road_near_Spring_Lake_in_Berlin,_New_York.jpg",Famartin,CC BY-SA 4.0,pothole,several potholes full of muddy water on a lane,4,1,4,1,both find them
+4,"https://commons.wikimedia.org/wiki/File:2022-06-15_08_50_15_A_sink_hole_filled_with_crushed_stone_along_Lochatong_Road_in_the_Mountainview_section_of_Ewing_Township,_Mercer_County,_New_Jersey.jpg",Famartin,CC BY-SA 4.0,unclear,,0,0,0,0,
+5,"https://commons.wikimedia.org/wiki/File:2024-04-15_11_56_34_A_sink_hole_re-developing_along_Lochatong_Road_in_the_Mountainview_section_of_Ewing_Township,_Mercer_County,_New_Jersey.jpg",Famartin,CC BY-SA 4.0,pothole,"large hole in asphalt, close-up",0,0,2,0,"only the new model finds it, with two overlapping boxes on the one hole"
+6,"https://commons.wikimedia.org/wiki/File:2025-07-04_12_36_42_A_developing_sink_hole_along_Lochatong_Road_in_the_Mountainview_section_of_Ewing_Township,_Mercer_County,_New_Jersey.jpg",Famartin,CC BY-SA 4.0,pothole,"deep hole, close-up",0,0,2,1,"only the new model finds it, the old one reports a crack"
+7,"https://commons.wikimedia.org/wiki/File:2026-05-17_14_47_04_Freshly-laid_concrete_pothole_patch_with_a_footprint_at_a_business_entrance_along_Mercer_County_Route_579_(Bear_Tavern_Road)_in_the_Mountainview_section_of_Ewing_Township,_Mercer_County,_New_Jersey.jpg",Famartin,CC BY-SA 4.0,none,fresh concrete patch,2,1,2,0,both report the footprint in the concrete as a pothole
+8,"https://commons.wikimedia.org/wiki/File:2026-06-02_13_36_36_Two-week_old_concrete_pothole_patch_with_a_footprint_at_a_business_entrance_along_Mercer_County_Route_579_(Bear_Tavern_Road)_in_the_Mountainview_section_of_Ewing_Township,_Mercer_County,_New_Jersey.jpg",Famartin,CC BY-SA 4.0,none,concrete patch,0,0,0,1,"neither reports anything, the new model flags the footprint for review"
+9,https://commons.wikimedia.org/wiki/File:A_Pothole_Is_Decorated_-_Mid-City_New_Orleans.jpg,Bart Everson,CC BY 2.0,unclear,,0,0,0,0,
+10,https://commons.wikimedia.org/wiki/File:Attenuator_in_the_work_zone_(52892187941).jpg,Oregon Department of Transportation,CC BY 2.0,none,work zone truck,0,0,0,0,neither reports anything
+11,https://commons.wikimedia.org/wiki/File:Azemmour_mobilit%C3%A9_urbaine-photo_Bertrand_SOUBEYRAND.jpg,Bertrand SOUBEYRAND,CC BY-SA 4.0,none,bus on a street,0,1,1,0,"the new model reports a sunken manhole cover as a pothole, the old one flags it for review"
+12,https://commons.wikimedia.org/wiki/File:Bache_corregidora2.jpg,77PARZIVAL77,CC BY-SA 4.0,pothole,"pothole at night, close-up",0,0,2,0,only the new model finds it
+13,https://commons.wikimedia.org/wiki/File:Bache_destruido.jpg,El bananin alocado,CC BY-SA 4.0,unclear,,1,1,0,0,
+14,https://commons.wikimedia.org/wiki/File:Bache_en_la_calle.jpg,Avief.am,CC BY 4.0,unclear,,0,0,0,0,
+15,https://commons.wikimedia.org/wiki/File:Bache_en_pavimento2.jpg,Ximchsg,CC BY-SA 4.0,unclear,,1,0,1,0,
+16,https://commons.wikimedia.org/wiki/File:Bache_ENP1.jpg,Anonymous Unknown author,CC0,pothole,small pothole mid-road,1,0,1,1,both find it
+17,https://commons.wikimedia.org/wiki/File:Bache_mediano.jpg,Dan crxs,CC BY 4.0,pothole,"pothole full of debris, close-up",1,1,1,0,"both find it, the old model only a part of it"
+18,https://commons.wikimedia.org/wiki/File:Bache_peque%C3%B1o.jpg,Andyysvf,CC BY 4.0,unclear,,1,0,1,0,
+19,https://commons.wikimedia.org/wiki/File:Bordeaux_Roppolo_House_Bon_Temps.JPG,Infrogmation of New Orleans,CC BY-SA 3.0,unclear,,0,1,0,0,
+20,https://commons.wikimedia.org/wiki/File:BroadmoorFlamingosInPothole18Ap.jpg,Infrogmation,CC BY 2.5,unclear,,0,0,0,0,
+21,https://commons.wikimedia.org/wiki/File:Brv-2.jpg,Venus van,CC BY-SA 4.0,pothole,pothole on a wet road,0,0,1,0,only the new model finds it
+22,https://commons.wikimedia.org/wiki/File:Carrollton_New_Orleans_Oyster_Shell_Pavement_Patches_March_2019_01.jpg,Infrogmation of New Orleans,CC BY-SA 4.0,unclear,,0,0,0,0,
+23,https://commons.wikimedia.org/wiki/File:Carrollton_New_Orleans_Oyster_Shell_Pavement_Patches_March_2019_04.jpg,Infrogmation of New Orleans,CC BY-SA 4.0,unclear,,1,0,0,1,
+24,https://commons.wikimedia.org/wiki/File:Carrollton_New_Orleans_Oyster_Shell_Pavement_Patches_March_2019_07.jpg,Infrogmation of New Orleans,CC BY-SA 4.0,unclear,,0,0,0,0,
+25,"https://commons.wikimedia.org/wiki/File:Crabgrass_growing_in_pothole,_Newton,_Massachusetts_August_2026.jpg",4300streetcar,CC BY 4.0,pothole,small pothole with grass in it,0,0,1,0,"only the new model finds it, at 0.41, just over the cut-off"
+26,"https://commons.wikimedia.org/wiki/File:Downtown_Sodaville,_OR.jpg",Sodares,CC BY-SA 4.0,unclear,,0,0,0,1,
+27,https://commons.wikimedia.org/wiki/File:Emerging_pot_hole.JPG,Editor5807,Public domain,unclear,,0,0,0,0,
+28,https://commons.wikimedia.org/wiki/File:Lcb-1.jpg,Wrleo,CC BY-SA 4.0,pothole,large shallow pothole,1,1,2,0,"both report a pothole, the old model only the small one"
+29,https://commons.wikimedia.org/wiki/File:Lfds-1.jpg,Star Lorelai,CC BY-SA 4.0,pothole,small pothole in cracked asphalt,0,0,2,0,"only the new model finds it, with a second larger box around it"
+30,https://commons.wikimedia.org/wiki/File:Marked_Pothole.jpg,Prosthetic Head,CC BY-SA 4.0,pothole,pothole circled with paint,0,0,1,0,only the new model finds it
+31,https://commons.wikimedia.org/wiki/File:Mont%C3%B3n_de_piedras.jpg,Juulyyg,CC BY 4.0,none,pile of rocks by the road,0,0,0,0,neither reports anything
+32,https://commons.wikimedia.org/wiki/File:Newport_Carisbrooke_Road_pothole_3.JPG,Editor5807,CC BY 3.0,unclear,,0,0,0,0,
+33,https://commons.wikimedia.org/wiki/File:Newport_St_James_Street_pothole_in_February_2010.JPG,Editor5807,CC BY 3.0,pothole,"long pothole at a patch edge, mid distance",0,1,0,2,both only flag it for review
+34,https://commons.wikimedia.org/wiki/File:Newport_Whitepit_Lane_pot_hole.JPG,Editor5807,CC BY 3.0,copy,"copy of kent_Pothole-018, a training photo",0,0,1,0,not counted
+35,"https://commons.wikimedia.org/wiki/File:Panorama_Route,_Part_II-_Bourke%27s_Luck_Potholes_-_Panorama3884.jpg",lumoplank,CC0,none,rock pools in a river (the other kind of pothole),0,0,0,1,"neither reports anything, the new model flags the whole photo for review"
+36,https://commons.wikimedia.org/wiki/File:Pmlv-1.jpg,Luvali,CC BY-SA 4.0,unclear,,0,0,0,0,
+37,https://commons.wikimedia.org/wiki/File:Pot_hole_repair_vehicle_on_Common_Lane_-_geograph.org.uk_-_6679292.jpg,Ian S,CC BY-SA 2.0,unclear,,0,0,0,0,
+38,https://commons.wikimedia.org/wiki/File:Pot_holes.jpg,Kamalfencer,CC BY-SA 4.0,none,holes in rock,0,0,3,0,the new model reports three potholes on the rock
+39,"https://commons.wikimedia.org/wiki/File:Pot_Holes_and_Patch_Repairs_on_the_Roads,_Sheffield_-_geograph.org.uk_-_3807006.jpg",Andrew Tryon,CC BY-SA 2.0,pothole,lane with patches and at least one pothole,0,1,0,2,both only flag it for review
+40,"https://commons.wikimedia.org/wiki/File:Potholes_road_sign,_St_Ives,_Cornwall.jpg",Mutney,CC BY-SA 4.0,none,warning sign,0,0,0,0,neither reports anything
