@@ -1,10 +1,12 @@
 """Metric definitions used for MM-02 and MM-03 (Section XII.C, XII.G)."""
 
+from collections import Counter
+
 import pytest
 
 from medic.boxes import iou
 from medic.metrics import (AveragePrecision, Box, Evaluation, ThresholdSweep, choose_thresholds,
-                           describe, match)
+                           describe, group_summary, match)
 
 
 def test_iou_basics():
@@ -67,6 +69,19 @@ def test_confusion_matrix_counts_background():
     assert get("pothole", "pothole") == 1
     assert get("background", "crack") == 1
     assert get("crack", "background") == 1
+
+
+def test_a_group_of_photos_gets_its_recall_per_class():
+    """One country's photos: both potholes missed, the crack found. The total alone would read 33%."""
+    ev, counts = Evaluation(), Counter()
+    counts.update(ev.add_image([Box("crack", (50, 50, 60, 90), 0.9)],
+                               [Box("pothole", (0, 0, 10, 10)), Box("crack", (50, 50, 60, 90))]))
+    counts.update(ev.add_image([Box("crack", (0, 0, 5, 50), 0.6)], [Box("pothole", (100, 100, 140, 140))]))
+    row = group_summary(counts)
+    assert row["recall"] == pytest.approx(1 / 3) and row["precision"] == 0.5
+    assert row["per_class"]["pothole"] == {"ground_truth": 2, "recall": 0.0, "fp": 0}
+    assert row["per_class"]["crack"] == {"ground_truth": 1, "recall": 1.0, "fp": 1}
+    assert group_summary(Counter())["per_class"]["pothole"]["recall"] is None  # no photos, nothing to divide
 
 
 def test_empty_cases_do_not_divide_by_zero():

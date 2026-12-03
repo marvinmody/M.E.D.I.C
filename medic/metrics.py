@@ -100,16 +100,19 @@ class Evaluation:
 
         # detection metrics, class aware matching
         pairs, lone_preds, lone_gts = match(preds, gts, self.iou_threshold, class_aware=True)
-        image_counts = Counter()
+        image_counts = Counter()  # "tp", "fp" and "fn", and the same per class as ("tp", label)
         for pi, _, _ in pairs:
             self.tp[preds[pi].label] += 1
             image_counts["tp"] += 1
+            image_counts["tp", preds[pi].label] += 1
         for pi in lone_preds:
             self.fp[preds[pi].label] += 1
             image_counts["fp"] += 1
+            image_counts["fp", preds[pi].label] += 1
         for gi in lone_gts:
             self.fn[gts[gi].label] += 1
             image_counts["fn"] += 1
+            image_counts["fn", gts[gi].label] += 1
         return image_counts
 
     def summary(self) -> dict:
@@ -140,6 +143,21 @@ class Evaluation:
                 "rows_actual_cols_predicted": [[self.confusion[(a, b)] for b in labels] for a in labels],
             },
         }
+
+
+def group_summary(counts) -> dict:
+    """Precision and recall of one group of images, from the summed counts add_image() returned for them.
+
+    Recall is also given per class. One country can hold most of a class and
+    be labeled in its own way, and the totals hide that.
+    """
+    row = {"precision": _ratio(counts["tp"], counts["tp"] + counts["fp"]),
+           "recall": _ratio(counts["tp"], counts["tp"] + counts["fn"]),
+           "per_class": {}}
+    for c in CLASSES:
+        tp, fn = counts["tp", c], counts["fn", c]
+        row["per_class"][c] = {"ground_truth": tp + fn, "recall": _ratio(tp, tp + fn), "fp": counts["fp", c]}
+    return row
 
 
 def describe(values) -> dict:

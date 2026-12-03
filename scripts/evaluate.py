@@ -34,7 +34,8 @@ import cv2  # noqa: E402
 from medic.camera import CameraModel  # noqa: E402
 from medic.detectors import load_detector  # noqa: E402
 from medic.detectors.base import apply_confidence_policy  # noqa: E402
-from medic.metrics import AveragePrecision, Box, Evaluation, describe, match  # noqa: E402
+from medic.config import CLASSES  # noqa: E402
+from medic.metrics import AveragePrecision, Box, Evaluation, describe, group_summary, match  # noqa: E402
 from medic.quality import load_image  # noqa: E402
 from medic.severity import estimate_severity, grade, measure  # noqa: E402
 
@@ -121,8 +122,8 @@ def main() -> None:
         preds = [Box(d.label, d.bbox, d.confidence) for d in detections]
         counts = evaluation.add_image(preds, gts)
         for cond in item["conditions"] or ["plain"]:
-            for k in ("tp", "fp", "fn"):
-                by_condition[cond][k] += counts[k]
+            for k, n in counts.items():
+                by_condition[cond][k] += n
             by_condition[cond]["images"] += 1
 
         # severity agreement: reference grade from the true size, estimate
@@ -150,13 +151,7 @@ def main() -> None:
             cv2.imwrite(str(out_dir / "annotated" / Path(item["image"]).name), vis)
 
     summary = evaluation.summary()
-    conditions = {}
-    for cond, c in sorted(by_condition.items()):
-        conditions[cond] = {
-            "images": c["images"],
-            "precision": None if c["tp"] + c["fp"] == 0 else c["tp"] / (c["tp"] + c["fp"]),
-            "recall": None if c["tp"] + c["fn"] == 0 else c["tp"] / (c["tp"] + c["fn"]),
-        }
+    conditions = {cond: {"images": c["images"], **group_summary(c)} for cond, c in sorted(by_condition.items())}
     severity_agreement = (sum(a == b for a, b in severity_pairs) / len(severity_pairs)
                           if severity_pairs else None)
     timing = describe(latencies)
@@ -194,9 +189,11 @@ def main() -> None:
     for lab, row in zip(labels, summary["confusion_matrix"]["rows_actual_cols_predicted"]):
         print(f"  {lab:12s}" + "".join(f"{v:12d}" for v in row))
 
-    print("\n  by condition   images  precision  recall")
+    print("\n  by condition   images  precision  recall" + "".join(f"   {c + ' recall':>19s}" for c in CLASSES))
     for cond, v in conditions.items():
-        print(f"  {cond:16s} {v['images']:4d}     {pct(v['precision'])}  {pct(v['recall'])}")
+        per_class = "".join(f"   {pct(v['per_class'][c]['recall']) + ' of ' + str(v['per_class'][c]['ground_truth']):>19s}"
+                            for c in CLASSES)
+        print(f"  {cond:16s} {v['images']:4d}     {pct(v['precision'])}  {pct(v['recall'])}{per_class}")
 
     print("\n  targets")
     for key, op, target, basis in TARGETS:
