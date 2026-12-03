@@ -33,11 +33,48 @@ from medic.config import MODELS_DIR  # noqa: E402
 from medic.detectors.yolo import file_sha256  # noqa: E402
 
 
+def train_entries(data_yaml: Path) -> tuple[Path, list[str]]:
+    """Where a data.yaml's paths start from, and its train entries as written.
+
+    Most of our data.yaml files have one entry. The one for RDD2022 plus the
+    extra sets has several, and lists the extra folder more than once.
+    """
+    base, entries, inside = data_yaml.parent, [], False
+    for line in data_yaml.read_text().splitlines():
+        value = line.partition(":")[2].strip().strip("'\"")
+        if line.startswith("path:"):
+            base = data_yaml.parent / value  # an absolute path replaces the parent
+        elif line.startswith("train:"):
+            inside = not value
+            if value:
+                entries.append(value)
+        elif inside and line.strip().startswith("- "):
+            entries.append(line.strip()[2:].strip().strip("'\""))
+        elif line.strip() and not line.startswith((" ", "\t", "#")):
+            inside = False
+    return base, entries
+
+
+def dataset_folders(data_yaml: Path) -> list[Path]:
+    """The dataset folders a data.yaml trains on, each once. A train entry is <folder>/images/<split>."""
+    base, entries = train_entries(data_yaml)
+    folders = []
+    for entry in entries:
+        folder = (base / entry).parent.parent
+        if folder not in folders:
+            folders.append(folder)
+    return folders or [data_yaml.parent]
+
+
 def dataset_fingerprint(data_yaml: Path) -> str | None:
-    manifest = data_yaml.parent / "manifest.csv"
-    if not manifest.is_file():
+    """Checksum of the dataset's manifest.csv. With several folders, the checksum of their checksums."""
+    manifests = [folder / "manifest.csv" for folder in dataset_folders(data_yaml)]
+    sums = [hashlib.sha256(m.read_bytes()).hexdigest() if m.is_file() else None for m in manifests]
+    if not any(sums):
         return None
-    return hashlib.sha256(manifest.read_bytes()).hexdigest()
+    if len(sums) == 1:
+        return sums[0]
+    return hashlib.sha256("".join(s or "-" for s in sums).encode()).hexdigest()
 
 
 def main() -> None:
@@ -97,6 +134,7 @@ def main() -> None:
         "base": args.base if not args.resume else f"resumed from {args.resume}",
         "data": str(data_yaml),
         "dataset_manifest_sha256": dataset_fingerprint(data_yaml),
+        "train_folders": train_entries(data_yaml)[1],
         "epochs": run.epochs,
         "imgsz": run.imgsz,
         "batch": run.batch,
