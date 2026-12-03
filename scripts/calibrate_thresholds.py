@@ -1,7 +1,7 @@
 """Choose a model's confidence cut-offs from validation photos.
 
-    python scripts/calibrate_thresholds.py --model models/rdd2022-yolov8n.pt --data data/rdd2022
-    python scripts/calibrate_thresholds.py --model models/rdd2022-yolov8n.pt --data data/rdd2022 --write
+    python scripts/calibrate_thresholds.py --model models/medic-yolov8n-v4.pt --data data/rdd2022
+    python scripts/calibrate_thresholds.py --model models/medic-yolov8n-v4.pt --data data/rdd2022 data/extra
     python scripts/calibrate_thresholds.py --model models/medic-yolov8n-v4.pt --data data/rdd2022 data/extra --write
 
 The fixed 0.50 / 0.30 values in medic/config.py were a first guess. This

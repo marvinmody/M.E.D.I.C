@@ -8,7 +8,7 @@ labels, dismissed ones are left out, and a photo with a hazard nobody has
 looked at yet is skipped. The folder can go straight into training:
 
     python scripts/train_yolo.py --data data/collected/<today>/data.yaml \
-        --base models/rdd2022-yolov8n.pt --epochs 30
+        --base models/medic-yolov8n-v4.pt --epochs 30
 
 It also works as a test set for scripts/evaluate.py (annotations.json).
 """
