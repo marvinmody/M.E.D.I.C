@@ -55,10 +55,21 @@ def test_split_is_stable_and_never_cuts_a_group():
     assert photos == {"train": 400, "valid": 50, "test": 50}
     assert first != extra.assign_splits("uneti", groups, "train")  # another set, another shuffle
     assert set(extra.assign_splits("bandung", groups, "test").values()) == {"test"}
+    more_held_back = extra.assign_splits("kent", groups, "train", shares=(0.7, 0.1))
+    assert sorted(more_held_back.values()).count("test") == 10
+    assert all(first[g] == "train" for g, split in more_held_back.items() if split == "train")
+
+
+def test_a_set_can_name_the_groups_it_trains_on():
+    batches = {"IMG_00792-IMG_01018": 42, "other batches": 52}
+    assert extra.assign_splits("india_manholes", batches, "train", ["IMG_00792-IMG_01018"]) == \
+        {"IMG_00792-IMG_01018": "train", "other batches": "test"}
+    assert set(extra.assign_splits("india_manholes", batches, "test", ["IMG_00792-IMG_01018"]).values()) == {"test"}
+    assert extra.SOURCES["india_manholes"]["train_groups"] == ["IMG_{:05d}-IMG_{:05d}".format(*extra.ROADAB_TRAIN_BATCH)]
 
 
 def test_no_photo_is_left_out_twice():
-    for listed in (extra.KENT_LEFT_OUT, extra.UNETI_LEFT_OUT):
+    for listed in (extra.KENT_LEFT_OUT, extra.UNETI_LEFT_OUT, extra.ROADAB_LEFT_OUT):
         numbers = [n for group in listed.values() for n in group]
         assert len(numbers) == len(set(numbers))
         assert extra.left_out(listed).keys() == set(numbers)
@@ -80,8 +91,61 @@ def test_every_source_has_a_license_a_credit_and_a_reader():
     for name, source in extra.SOURCES.items():
         assert source["use"] in ("train", "test"), name
         assert source["license"] and source["changes"], name
+        if "list" in source:  # single photos, each with its own author and license in a list of ours
+            assert "https://commons.wikimedia.org" in source["credit"], name
+            assert (Path(extra.__file__).parent / source["list"]).is_file(), name
+            continue
         assert "https://doi.org/" in source["credit"], name
-        assert source["url"].startswith("https://"), name
+        for part in source.get("files", {"archive": source}).values():
+            assert part["url"].startswith("https://"), name
+
+
+def test_the_commons_photos_are_listed_with_author_license_and_page():
+    rows = extra.commons_photos()
+    assert len({row["file"] for row in rows}) == len(rows) > 0
+    for row in rows:
+        assert row["file"].endswith(".jpg") and "/" not in row["file"] and "\\" not in row["file"], row["file"]
+        assert row["author"].strip() and row["category"].strip(), row["file"]
+        assert row["license"].startswith(("CC0", "CC BY", "Public domain")), row["file"]
+        assert "-NC" not in row["license"] and "-ND" not in row["license"], row["file"]
+        assert row["page"].startswith("https://commons.wikimedia.org/wiki/File:"), row["file"]
+
+
+def test_commons_photos_are_fetched_slowly_and_only_once(tmp_path, monkeypatch):
+    rows = [{"file": "here.jpg", "page": "https://commons.wikimedia.org/wiki/File:Here.jpg"},
+            {"file": "cover.jpg", "page": "https://commons.wikimedia.org/wiki/File:A%26B_cover.jpg"},
+            {"file": "gone.jpg", "page": "https://commons.wikimedia.org/wiki/File:Gone.jpg"}]
+    (tmp_path / "here.jpg").write_bytes(b"already fetched")
+    asked, waits = [], []
+
+    class Answer:
+        def __init__(self, status, content=b"", headers=None):
+            self.status_code, self.content, self.headers = status, content, headers or {}
+
+    class Session:
+        headers = {}
+
+        def get(self, url, timeout):
+            asked.append(url)
+            if "Gone" in url:
+                return Answer(404, b"<html>no such file</html>")
+            if len(asked) == 1:
+                return Answer(429, headers={"Retry-After": "7"})  # too fast, wait and ask again
+            if len(asked) == 2:
+                raise extra.requests.ConnectionError("the connection dropped")
+            return Answer(200, b"\xff\xd8 a jpeg")
+
+    monkeypatch.setattr(extra.requests, "Session", Session)
+    monkeypatch.setattr(extra.time, "sleep", waits.append)
+    extra.fetch_commons(rows, tmp_path, pause=3)
+
+    wanted = "https://commons.wikimedia.org/wiki/Special:FilePath/A%26B_cover.jpg?width=1280"
+    assert asked == [wanted, wanted, wanted, "https://commons.wikimedia.org/wiki/Special:FilePath/Gone.jpg?width=1280"]
+    assert waits == [3, 7, 3, 3, 3]
+    assert Session.headers["User-Agent"] == "dataset-prep/0.1"  # nothing about us goes out
+    assert (tmp_path / "here.jpg").read_bytes() == b"already fetched"
+    assert (tmp_path / "cover.jpg").read_bytes() == b"\xff\xd8 a jpeg"
+    assert not (tmp_path / "gone.jpg").exists()
 
 
 def test_a_test_set_is_prepared_end_to_end(tmp_path, monkeypatch):
@@ -168,6 +232,85 @@ def test_a_training_set_gets_our_crack_boxes_and_its_test_photos_do_not(tmp_path
     listed = ["rdd2022/images/train"] + ["extra/images/train"] * 3
     assert train_yolo.train_entries(out / "data.yaml") == (tmp_path / "data", listed)
     assert train_yolo.dataset_folders(out / "data.yaml") == [tmp_path / "data" / "rdd2022", out]
+
+
+def test_manhole_photos_come_out_of_the_india_archives_split_by_batch(tmp_path, monkeypatch):
+    files = extra.SOURCES["india_manholes"]["files"]
+    folder = tmp_path / "downloads" / "roadab_india"
+    folder.mkdir(parents=True)
+    small = cv2.imencode(".jpg", scene(5))[1].tobytes()  # 320 x 240
+    large = cv2.imencode(".png", np.full((3000, 4000, 3), 90, np.uint8))[1].tobytes()
+    manhole, pothole = "1 0.5 0.5 0.2 0.2\n", "3 0.2 0.2 0.1 0.1\n"
+    photos = {"IMG_00013.png": (large, manhole + manhole),  # another batch: a test photo
+              "IMG_00014.heic": (b"a format OpenCV does not read", manhole),
+              "IMG_00796.jpg": (small, manhole),            # the batch we train on
+              "IMG_00797.jpg": (small, manhole + pothole),  # a pothole next to the cover: not a photo without one
+              "IMG_00798.jpg": (small, pothole),
+              "IMG_00800.jpg": (small, manhole),            # in ROADAB_LEFT_OUT
+              "IMG_01018.jpg": (small, manhole),            # the last photo of the batch
+              "IMG_01019.jpg": (small, manhole)}
+    with zipfile.ZipFile(folder / files["photos"]["file"], "w") as z, \
+            zipfile.ZipFile(folder / files["labels"]["file"], "w") as labels:
+        for name, (photo, rows) in photos.items():
+            z.writestr(f"images/{name}", photo)
+            labels.writestr(f"annotations/{Path(name).stem}.txt", rows)
+
+    # the archives are already there, and these small ones would not match the published checksums
+    monkeypatch.setattr(extra, "download", lambda name, source, where: where / source["file"])
+    out = tmp_path / "data" / "extra"
+    monkeypatch.setattr(sys, "argv", ["prepare_extra_datasets.py", "--only", "india_manholes", "--out", str(out),
+                                      "--downloads", str(tmp_path / "downloads"),
+                                      "--rdd2022", str(tmp_path / "data" / "rdd2022")])
+    extra.main()
+
+    names = {split: sorted(p.name for p in (out / "images" / split).iterdir()) for split in ("train", "valid", "test")}
+    assert names == {"train": ["india_manholes_IMG_00796.jpg", "india_manholes_IMG_01018.jpg"], "valid": [],
+                     "test": ["india_manholes_IMG_00013.jpg", "india_manholes_IMG_01019.jpg"]}
+    assert (out / "labels" / "train" / "india_manholes_IMG_00796.txt").read_text() == ""  # nothing to find in it
+    assert extra.image_size(out / "images" / "test" / "india_manholes_IMG_00013.jpg") == (1920, 1440)
+    tested = json.loads((out / "test_annotations.json").read_text())["images"]
+    assert tested[0] == {"image": "images/test/india_manholes_IMG_00013.jpg",
+                         "conditions": ["india_manholes", "defect_free"], "objects": []}
+    assert "https://doi.org/10.5281/zenodo.21701636" in (out / "ATTRIBUTION.txt").read_text()
+
+
+def test_commons_photos_keep_their_own_license_and_an_author_stays_in_one_split(tmp_path, monkeypatch):
+    folder = tmp_path / "downloads" / "commons"
+    folder.mkdir(parents=True)
+    table = tmp_path / "commons_photos.csv"
+    with open(table, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["file", "author", "license", "page", "category"])
+        for i in range(40):  # ten authors with four photos each
+            save(folder / f"cover_{i:02d}.jpg", scene(100 + i))
+            writer.writerow([f"cover_{i:02d}.jpg", f"author {i // 4}", "CC0" if i % 2 else "CC BY-SA 4.0",
+                             f"https://commons.wikimedia.org/wiki/File:Cover_{i:02d}.jpg", "Manhole covers"])
+        writer.writerow(["missing.jpg", "author 0", "CC0",
+                         "https://commons.wikimedia.org/wiki/File:Missing.jpg", "Manhole covers"])
+    monkeypatch.setattr(extra, "COMMONS_LIST", table)
+    monkeypatch.setattr(extra, "fetch_commons", lambda rows, where: None)  # no network in a test
+
+    out = tmp_path / "data" / "extra"
+    monkeypatch.setattr(sys, "argv", ["prepare_extra_datasets.py", "--only", "commons", "--out", str(out),
+                                      "--downloads", str(tmp_path / "downloads"),
+                                      "--rdd2022", str(tmp_path / "data" / "rdd2022")])
+    extra.main()
+
+    with open(out / "manifest.csv", newline="") as f:
+        rows = list(csv.DictReader(f))
+    assert len(rows) == 40  # the photo that could not be fetched is left out
+    assert {r["license"] for r in rows} == {"CC0", "CC BY-SA 4.0"}
+    assert {r["potholes"] for r in rows} == {r["cracks"] for r in rows} == {"0"}
+    where = {}
+    for r in rows:
+        number = int(Path(r["image"]).stem.rsplit("_", 1)[1])
+        where.setdefault(number // 4, set()).add(r["partition"])
+        assert r["license"] == ("CC0" if number % 2 else "CC BY-SA 4.0")
+    assert all(len(splits) == 1 for splits in where.values())
+    assert {split: len([r for r in rows if r["partition"] == split]) for split in ("train", "valid", "test")} == \
+        {"train": 28, "valid": 4, "test": 8}  # 70, 10 and 20%
+    assert "commons_photos.csv" in (out / "ATTRIBUTION.txt").read_text()
+    assert (out / "commons_photos.csv").read_text(encoding="utf-8") == table.read_text(encoding="utf-8")
 
 
 def test_the_training_record_covers_every_dataset_folder(tmp_path):

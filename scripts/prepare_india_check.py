@@ -4,10 +4,15 @@
     python scripts/evaluate.py --data data/india_check --annotations test_annotations.json
 
 RoadAb-India 2026 has 2,074 phone and dashboard photos of Indian streets in
-six classes. We do not train on it: we have drawn and looked at the labels
-of only 60 of its photos (all but two pothole boxes were on a pothole). Its
-JPEG and PNG photos that have a pothole box, 438 photos with 625 potholes,
-are one more test of a model, next to the test photos of our own sets.
+six classes. We do not train on its potholes: we have drawn and looked at
+the labels of only 60 of its photos (all but two pothole boxes were on a
+pothole). Its JPEG and PNG photos that have a pothole box, 438 photos with
+625 potholes, are one more test of a model, next to the test photos of our
+own sets.
+
+prepare_extra_datasets.py reads the same archive for something else: the
+photos that show a manhole cover and nothing else, as examples of what is
+not a pothole. None of those photos is in this check.
 
 When reading a result:
 
@@ -51,29 +56,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 
-from prepare_extra_datasets import IMAGE_TYPES, box_of, download  # noqa: E402
+from prepare_extra_datasets import IMAGE_TYPES, SOURCES, box_of, download, no_longer_than  # noqa: E402
 
-RECORD = "https://zenodo.org/api/records/21701636/files/"
-ARCHIVES = {
-    "photos": {"file": "roadab_india_2026_images.zip",
-               "url": RECORD + "roadab_india_2026_images.zip/content",
-               "md5": "c6ef9f0bb78b9ce033d3962e774fdb08"},
-    "labels": {"file": "roadab_india_2026_annotations.zip",
-               "url": RECORD + "roadab_india_2026_annotations.zip/content",
-               "md5": "dc14e701d96c8b751a1f1aaf62f8ab85"},
-}
-LICENSE = "CC BY 4.0"
-CREDIT = ("RoadAb-India 2026: A Multi-Layer Road Abnormality Dataset with Object Annotations, Severity Labels,\n"
-          "and Geospatial Context.\n"
-          "Puneet, Saransh Saini, Prathamesh Pise, Sathishkumar Veerappampalayam Easwaramoorthy,\n"
-          "Neelesh Shankar Upadhye (Indian Institute of Technology Madras, Sunway University).\n"
-          "Zenodo, v1.0.0, 2026. https://doi.org/10.5281/zenodo.21701636")
+# the archives, license and credit are written down once, with the other sets
+ROADAB = SOURCES["india_manholes"]
+ARCHIVES = {kind: ROADAB["files"][kind] for kind in ("photos", "labels")}
+LICENSE = ROADAB["license"]
+CREDIT = ROADAB["credit"]
 CHANGES = ("only the JPEG and PNG photos with a pothole box, made smaller to 1920 px on the longer side, "
            "pothole and crack boxes only. Used for testing only")
 # Class numbers in the label files. The others have no class of ours:
 # 1 manhole, 2 miscellaneous, 4 road patch failure, 5 surface depression.
 CLASSES = {0: "crack", 3: "pothole"}
-LONGEST_SIDE = 1920
 
 
 def objects_of(rows: list[list[str]], width: int, height: int) -> tuple[list[dict], int]:
@@ -88,15 +82,6 @@ def objects_of(rows: list[list[str]], width: int, height: int) -> tuple[list[dic
         objects.append({"label": label, "subtype": label, "bbox": box,
                         "length_px": round(max(box[2] - box[0], box[3] - box[1]), 1)})
     return objects, others
-
-
-def no_longer_than(image: np.ndarray, side: int = LONGEST_SIDE) -> np.ndarray:
-    """The photo, made smaller if its longer side is over the limit."""
-    h, w = image.shape[:2]
-    if max(h, w) <= side:
-        return image
-    s = side / max(h, w)
-    return cv2.resize(image, (round(w * s), round(h * s)), interpolation=cv2.INTER_AREA)
 
 
 def build(photos_zip: Path, labels_zip: Path, out: Path) -> Counter:
