@@ -17,7 +17,7 @@ under each step are what we say, not something to read word for word.
    in that case.
 
 2. Open http://127.0.0.1:5000 in Chrome. It opens on the screen for adding
-   photos. The top bar should say "Photos analyzed with rdd2022-yolov8n-v2, demo
+   photos. The top bar should say "Photos analyzed with medic-yolov8n-v4, demo
    flight with baseline-opencv". Fly one demo mission and check the map
    loads, since the map tiles need internet.
 3. In a second terminal, run `python scripts/load_real_samples.py` once. It
@@ -123,12 +123,14 @@ the sidebar. Demo flights are listed separately below it.
 
 - These are real drone photos from RDD2022, a public road damage dataset from
   the University of Tokyo. We trained a YOLO model on about 21,000 of its
-  photos. These 12 come from the test split, so the model never saw them.
+  photos and about 1,000 close-up and drone photos of potholes from three
+  smaller public sets. These 12 come from the test split, so the model never
+  saw them.
 - The page is laid out differently from the flight. These photos have no GPS,
   so there is no map. The photo itself is shown large, with a red outline
   around each pothole, blue around each crack, and dashed yellow around
   anything the model was unsure about.
-- Click the top hazard in the repair list: a real pothole, found at 90%
+- Click the top hazard in the repair list: a real crack, found at 64%
   confidence. Its outline lights up in the photo and the rest of the photo
   dims. It works the other way too: click an outline in the photo and that
   hazard opens on the right. With no sizes to compare, the bars in the list
@@ -143,12 +145,15 @@ the sidebar. Demo flights are listed separately below it.
 - If there is time, do it live. Click **Inspect road photos**, choose a few
   road photos and click **Analyze**. They are checked one at a time while
   everyone watches, the bar over the Analyze step fills as they go, and each
-  one is saved to the database.
-- Be straight about the numbers. On 4,561 test photos it finds half of the
-  labeled defects when it is confident, and about two thirds if we count the
-  ones it flags for review. When it does report something it is right 80% of
-  the time. The hand-tuned detector from the demo flight found 3% on the
-  same kind of photos.
+  one is saved to the database. Pick a close-up photo of a pothole for this,
+  because the 12 drone photos only have cracks in them.
+- Be straight about the numbers. On 4,561 test photos it reports 43% of the
+  labeled defects, and 60% if we count the ones it flags for review. When it
+  does report something it is right 80% of the time. The potholes in those
+  photos are small and far away, and it reports a third of them. On close-up
+  pothole photos from a set it never trained on it reports two thirds. The
+  hand-tuned detector from the demo flight found 3% on the same kind of
+  photos.
 
 ## 7. The report (20 seconds)
 
@@ -176,10 +181,13 @@ and the top bar says which is which.
 
 **Why is recall so low?** Most misses are cracks. They are long and thin, and
 RDD2022's labels box them inconsistently, so a reasonable detection often
-doesn't overlap the label enough to count. We trained the smallest YOLO
-model for 40 epochs on a laptop. That took recall from 41% to 50%, and the
-score had levelled off by the end, so training longer won't fix the rest.
-Adding our own labeled photos is the next step.
+doesn't overlap the label enough to count. The potholes it misses are mostly
+small and far from the camera. We trained the smallest YOLO model for 50
+epochs on a laptop, and the score had levelled off by the end, so training
+longer won't fix the rest. More photos do. Adding about 1,000 close-up and
+drone photos of potholes took pothole recall on held-back photos of that
+kind from under 20% to over 60%. Adding our own labeled photos is the next
+step.
 
 **How accurate is the location?** In the simulation the pins land about
 0.4 m from where the simulator put each defect. The requirement is 5 m.
