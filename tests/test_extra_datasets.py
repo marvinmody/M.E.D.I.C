@@ -1,5 +1,6 @@
 """The extra pothole datasets: boxes, copies, splits and the training record (data for MM-01)."""
 
+import argparse
 import csv
 import hashlib
 import json
@@ -193,6 +194,21 @@ def test_a_dataset_without_a_manifest_has_no_fingerprint(tmp_path):
     (tmp_path / "data.yaml").write_text("train: images/train\nnames:\n  0: pothole\n")
     assert train_yolo.dataset_folders(tmp_path / "data.yaml") == [tmp_path]
     assert train_yolo.dataset_fingerprint(tmp_path / "data.yaml") is None
+
+
+def test_the_record_names_the_weights_a_run_started_from(tmp_path):
+    weights = tmp_path / "medic-yolov8n-v4.pt"
+    weights.write_bytes(b"weights")
+    assert train_yolo.base_checksum(str(weights)) == hashlib.sha256(b"weights").hexdigest()
+    assert train_yolo.base_checksum("yolov8n.yaml") is None  # an architecture, no weights
+    assert train_yolo.base_checksum(str(tmp_path / "missing.pt")) is None
+
+
+def test_only_the_learning_rate_settings_that_were_given_reach_the_trainer():
+    asked = argparse.Namespace(lr0=None, optimizer=None, warmup_epochs=None, close_mosaic=None)
+    assert train_yolo.schedule(asked) == {}  # a new model trains the way it always did
+    again = argparse.Namespace(lr0=0.002, optimizer="SGD", warmup_epochs=0.0, close_mosaic=4)
+    assert train_yolo.schedule(again) == {"lr0": 0.002, "optimizer": "SGD", "warmup_epochs": 0.0, "close_mosaic": 4}
 
 
 def test_validation_photos_can_be_loaded_without_extra_processes(monkeypatch):

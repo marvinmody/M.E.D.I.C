@@ -16,6 +16,14 @@ count, learning rate schedule and optimizer state carry over:
 
 On a computer with 16 GB of memory add --val-workers 0, to a new run and to
 a continued one. Without it the run can stop at its first validation pass.
+
+To teach a model of ours something new without starting over, give it as
+--base with a short run and a low learning rate. The warm-up is left out
+because it starts with a high rate that would undo what the model knows.
+In one line:
+
+    python scripts/train_yolo.py --data data/extra/data.yaml --base models/medic-yolov8n-v4.pt
+        --epochs 12 --lr0 0.002 --optimizer SGD --warmup-epochs 0 --close-mosaic 4
 """
 
 from __future__ import annotations
@@ -108,6 +116,19 @@ def trainer_class(val_workers: int | None):
     return Trainer
 
 
+def schedule(args) -> dict:
+    """The learning rate settings that were given on the command line. The trainer keeps its own for the rest."""
+    given = {"lr0": args.lr0, "optimizer": args.optimizer, "warmup_epochs": args.warmup_epochs,
+             "close_mosaic": args.close_mosaic}
+    return {name: value for name, value in given.items() if value is not None}
+
+
+def base_checksum(base: str) -> str | None:
+    """Checksum of the weights a run started from. None for an architecture file, there are no weights in it."""
+    path = Path(base)
+    return file_sha256(path) if path.suffix == ".pt" and path.is_file() else None
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Train a MEDIC YOLO model.")
     parser.add_argument("--data", help="path to data.yaml (not needed with --resume)")
@@ -121,6 +142,11 @@ def main() -> None:
     parser.add_argument("--val-workers", type=int, default=None,
                         help="data loader processes for validation (default: twice --workers, 0 saves memory)")
     parser.add_argument("--patience", type=int, default=15, help="stop after this many epochs without improvement")
+    parser.add_argument("--lr0", type=float, default=None, help="learning rate at the start (default: the trainer's)")
+    parser.add_argument("--optimizer", default=None, help="SGD, AdamW, ... (default: the trainer chooses)")
+    parser.add_argument("--warmup-epochs", type=float, default=None, help="0 leaves the warm-up out")
+    parser.add_argument("--close-mosaic", type=int, default=None,
+                        help="how many of the last epochs run without mosaic (default: 10)")
     parser.add_argument("--name", default=datetime.now().strftime("medic-%Y%m%d-%H%M"))
     parser.add_argument("--resume", help="last.pt of an interrupted run to continue")
     args = parser.parse_args()
@@ -151,7 +177,7 @@ def main() -> None:
                     workers=workers, patience=args.patience,
                     project=str(ROOT / "data" / "generated" / "runs"),
                     name=args.name, exist_ok=True, plots=False, verbose=False,
-                    trainer=trainer_class(args.val_workers))
+                    trainer=trainer_class(args.val_workers), **schedule(args))
 
     run = model.trainer.args
     save_dir = Path(model.trainer.save_dir)
@@ -166,6 +192,7 @@ def main() -> None:
         "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "weights_sha256": file_sha256(target),
         "base": args.base if not args.resume else f"resumed from {args.resume}",
+        "base_sha256": base_checksum(args.base) if not args.resume else None,
         "data": str(data_yaml),
         "dataset_manifest_sha256": dataset_fingerprint(data_yaml),
         "train_folders": train_entries(data_yaml)[1],
@@ -173,6 +200,10 @@ def main() -> None:
         "imgsz": run.imgsz,
         "batch": run.batch,
         "seed": run.seed,
+        "lr0": run.lr0,
+        "optimizer": run.optimizer,
+        "warmup_epochs": run.warmup_epochs,
+        "close_mosaic": run.close_mosaic,
         "device": torch.cuda.get_device_name(0) if device != "cpu" else "cpu",
         "classes": list(model.names.values()),
         "final_validation": {k: round(float(v), 4) for k, v in (model.trainer.metrics or {}).items()},
