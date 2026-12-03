@@ -13,6 +13,9 @@ If a run is interrupted, continue it from its last checkpoint. The epoch
 count, learning rate schedule and optimizer state carry over:
 
     python scripts/train_yolo.py --resume data/generated/runs/<name>/weights/last.pt --workers 2
+
+On a computer with 16 GB of memory add --val-workers 0, to a new run and to
+a continued one. Without it the run can stop at its first validation pass.
 """
 
 from __future__ import annotations
@@ -77,6 +80,34 @@ def dataset_fingerprint(data_yaml: Path) -> str | None:
     return hashlib.sha256("".join(s or "-" for s in sums).encode()).hexdigest()
 
 
+def trainer_class(val_workers: int | None):
+    """A detection trainer whose validation loader has this many worker processes. None is the stock trainer.
+
+    The stock trainer starts twice as many workers for validation as for
+    training, and the training workers stay alive next to them. Every worker
+    is a whole Python process, so --workers 2 means six of them. On a 16 GB
+    laptop that ran out of memory at the first validation pass, and it shows
+    up as a CUDA out of memory error. With 0 the validation photos are loaded
+    by the main process: each pass takes a little longer, and the training
+    itself does not change.
+    """
+    if val_workers is None:
+        return None
+
+    from ultralytics.data import build_dataloader
+    from ultralytics.models.yolo.detect import DetectionTrainer
+
+    class Trainer(DetectionTrainer):
+        def get_dataloader(self, dataset_path, batch_size=16, rank=0, mode="train"):
+            if mode == "train":
+                return super().get_dataloader(dataset_path, batch_size, rank, mode)
+            dataset = self.build_dataset(dataset_path, mode, batch_size)
+            return build_dataloader(dataset, batch=batch_size, workers=val_workers, shuffle=False,
+                                    rank=rank, device=self.device)
+
+    return Trainer
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Train a MEDIC YOLO model.")
     parser.add_argument("--data", help="path to data.yaml (not needed with --resume)")
@@ -87,6 +118,8 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--device", default=None, help="0 for the first GPU, or cpu (default: GPU if there is one)")
     parser.add_argument("--workers", type=int, default=None, help="data loader processes")
+    parser.add_argument("--val-workers", type=int, default=None,
+                        help="data loader processes for validation (default: twice --workers, 0 saves memory)")
     parser.add_argument("--patience", type=int, default=15, help="stop after this many epochs without improvement")
     parser.add_argument("--name", default=datetime.now().strftime("medic-%Y%m%d-%H%M"))
     parser.add_argument("--resume", help="last.pt of an interrupted run to continue")
@@ -110,14 +143,15 @@ def main() -> None:
     if args.resume:
         # only settings that don't change the result can be overridden on resume
         model = YOLO(args.resume)
-        model.train(resume=True, device=device, workers=workers)
+        model.train(resume=True, device=device, workers=workers, trainer=trainer_class(args.val_workers))
     else:
         model = YOLO(args.base)
         model.train(data=str(Path(args.data).resolve()), epochs=args.epochs, imgsz=args.imgsz,
                     batch=args.batch, seed=args.seed, deterministic=True, device=device,
                     workers=workers, patience=args.patience,
                     project=str(ROOT / "data" / "generated" / "runs"),
-                    name=args.name, exist_ok=True, plots=False, verbose=False)
+                    name=args.name, exist_ok=True, plots=False, verbose=False,
+                    trainer=trainer_class(args.val_workers))
 
     run = model.trainer.args
     save_dir = Path(model.trainer.save_dir)

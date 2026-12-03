@@ -4,6 +4,7 @@ import csv
 import hashlib
 import json
 import sys
+import types
 import zipfile
 from pathlib import Path
 
@@ -192,3 +193,37 @@ def test_a_dataset_without_a_manifest_has_no_fingerprint(tmp_path):
     (tmp_path / "data.yaml").write_text("train: images/train\nnames:\n  0: pothole\n")
     assert train_yolo.dataset_folders(tmp_path / "data.yaml") == [tmp_path]
     assert train_yolo.dataset_fingerprint(tmp_path / "data.yaml") is None
+
+
+def test_validation_photos_can_be_loaded_without_extra_processes(monkeypatch):
+    assert train_yolo.trainer_class(None) is None  # the stock trainer, nothing to load
+
+    built = []
+
+    class StockTrainer:
+        device = "cpu"
+
+        def build_dataset(self, path, mode, batch):
+            return f"{mode} photos in {path}"
+
+        def get_dataloader(self, dataset_path, batch_size=16, rank=0, mode="train"):
+            return "stock loader"
+
+    def build_dataloader(dataset, **settings):
+        built.append((dataset, settings))
+        return "our loader"
+
+    stand_ins = {"ultralytics": {}, "ultralytics.data": {"build_dataloader": build_dataloader},
+                 "ultralytics.models": {}, "ultralytics.models.yolo": {},
+                 "ultralytics.models.yolo.detect": {"DetectionTrainer": StockTrainer}}
+    for name, members in stand_ins.items():  # stand-ins, so the test runs without ultralytics
+        module = types.ModuleType(name)
+        vars(module).update(members)
+        monkeypatch.setitem(sys.modules, name, module)
+
+    trainer = train_yolo.trainer_class(0)()
+    assert trainer.get_dataloader("train", 32, mode="train") == "stock loader"  # training keeps its workers
+    assert built == []
+    assert trainer.get_dataloader("valid", 64, mode="val") == "our loader"
+    assert built == [("val photos in valid",
+                      {"batch": 64, "workers": 0, "shuffle": False, "rank": 0, "device": "cpu"})]
