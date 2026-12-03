@@ -2,6 +2,7 @@
 
     python scripts/calibrate_thresholds.py --model models/rdd2022-yolov8n.pt --data data/rdd2022
     python scripts/calibrate_thresholds.py --model models/rdd2022-yolov8n.pt --data data/rdd2022 --write
+    python scripts/calibrate_thresholds.py --model models/medic-yolov8n-v4.pt --data data/rdd2022 data/extra --write
 
 The fixed 0.50 / 0.30 values in medic/config.py were a first guess. This
 runs the model once over the validation split at a low floor, then reads off
@@ -76,7 +77,8 @@ def pct(v) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Choose confidence cut-offs for a MEDIC model.")
     parser.add_argument("--model", required=True, help="path to the .pt weights")
-    parser.add_argument("--data", required=True, help="dataset folder in YOLO layout (with data.yaml)")
+    parser.add_argument("--data", required=True, nargs="+",
+                        help="dataset folder in YOLO layout (with data.yaml), or several to use together")
     parser.add_argument("--split", default="valid", help="folder under images/ and labels/ (valid or val)")
     parser.add_argument("--limit", type=int, default=0, help="use an evenly spaced subset")
     parser.add_argument("--iou", type=float, default=0.5)
@@ -87,12 +89,16 @@ def main() -> None:
     parser.add_argument("--write", action="store_true", help="save the result next to the weights")
     args = parser.parse_args()
 
-    data = Path(args.data)
-    image_dir = data / "images" / args.split
-    if not image_dir.is_dir():
-        sys.exit(f"{image_dir} not found")
-    names = class_names(data)
-    images = sorted(p for p in image_dir.iterdir() if p.suffix.lower() in IMAGE_TYPES)
+    folders = [Path(d) for d in args.data]
+    names = class_names(folders[0])
+    images = []
+    for data in folders:
+        image_dir = data / "images" / args.split
+        if not image_dir.is_dir():
+            sys.exit(f"{image_dir} not found")
+        if class_names(data) != names:
+            sys.exit(f"{data} and {folders[0]} do not have the same classes")
+        images += sorted(p for p in image_dir.iterdir() if p.suffix.lower() in IMAGE_TYPES)
     if args.limit and len(images) > args.limit:
         step = len(images) / args.limit
         images = [images[int(k * step)] for k in range(args.limit)]
@@ -106,7 +112,8 @@ def main() -> None:
         found = apply_confidence_policy(detector.candidates(image, floor=args.floor), w, h,
                                         accept=args.floor, review=args.floor)
         preds = [Box(d.label, d.bbox, d.confidence) for d in found]
-        sweep.add_image(preds, read_labels(data / "labels" / args.split / f"{path.stem}.txt", names, w, h))
+        labels = path.parent.parent.parent / "labels" / args.split / f"{path.stem}.txt"
+        sweep.add_image(preds, read_labels(labels, names, w, h))
         if n % 500 == 0:
             print(f"  {n}/{len(images)}", flush=True)
 
@@ -114,7 +121,8 @@ def main() -> None:
     chosen = choose_thresholds(rows, args.min_precision, args.max_clean_fp)
 
     print(f"\nModel:   {detector.info()['weights']} on {detector.device}")
-    print(f"Dataset: {image_dir} ({sweep.images} photos, {sweep.ground_truth} labeled defects, "
+    chosen_on = " + ".join(f"{d.name}/{args.split}" for d in folders)
+    print(f"Dataset: {chosen_on} ({sweep.images} photos, {sweep.ground_truth} labeled defects, "
           f"{len(sweep.clean_peaks)} defect-free)")
     print("\n  cut-off  precision  recall     F1   false alarms on clean photos")
     for row in rows:
@@ -132,7 +140,7 @@ def main() -> None:
 
     record = {"accept": chosen["accept"], "review": chosen["review"], "rule": chosen["rule"],
               "limits_met": chosen["limits_met"],
-              "chosen_on": f"{data.name}/{args.split}", "photos": sweep.images, "iou": args.iou,
+              "chosen_on": chosen_on, "photos": sweep.images, "iou": args.iou,
               "at_accept": {k: chosen["at_accept"][k] for k in ("precision", "recall", "f1", "clean_image_fp_rate")},
               "at_review": {k: chosen["at_review"][k] for k in ("precision", "recall", "f1", "clean_image_fp_rate")},
               "created": datetime.now(timezone.utc).isoformat(timespec="seconds")}
