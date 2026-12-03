@@ -28,22 +28,37 @@ is what MM-01 and TR-02 ask us to keep.
 A model trained on the synthetic images is only useful for checking that the
 code path works. It will not detect real potholes.
 
-## The RDD2022 model
+## The current model
 
-`rdd2022-yolov8n-v3.pt` is what the main README's "Training" section
+`medic-yolov8n-v4.pt` is what the main README's "Training" section
 produces: YOLOv8n fine-tuned for 50 epochs on the RDD2022 photos (all
-countries except Norway), four classes (longitudinal, transverse and
+countries except Norway) and on three smaller sets of potholes seen up close
+and from a drone. It has four classes (longitudinal, transverse and
 alligator cracks, and potholes) that MEDIC reports as crack or pothole. Its
-JSON file has the checksums, the final validation scores and the confidence
-cut-offs. It was trained on RDD2022 (Arya et al., CC BY-SA 4.0), so credit
-the dataset if you share the weights or results from it.
+JSON file has the checksums, the folders it was trained on, the final
+validation scores and the confidence cut-offs.
 
-Two earlier models, `rdd2022-yolov8n.pt` and `rdd2022-yolov8n-v2.pt`, were
-trained on labels where the "pothole" class was really worn lane lines,
-manhole covers and repair patches. They do not find potholes. If you still
-have them, keep them out of this folder (we moved ours to `models/retired/`).
-Their validation scores were measured on those same labels and look higher
-than the v3 score, so the server would pick them first.
+It was trained on RDD2022 (Arya et al., CC BY-SA 4.0), An Annotated
+Water-Filled, and Dry Potholes Dataset (Dib et al., CC BY 4.0), the Pothole
+UAV Image Dataset (Pardede et al., MIT) and the UNETI Road Damage
+Segmentation Dataset (Le et al., CC BY 4.0). Credit them if you share the
+weights or results from it. The full credits are in `docs/datasets.md`.
+
+## Older models
+
+If you still have these, keep them out of this folder (we moved ours to
+`models/retired/`). The server picks the model with the best validation
+score. Their scores were measured on other photos or other labels than the
+current model's, so they say nothing about which model is better.
+
+- `rdd2022-yolov8n-v3.pt` was trained on RDD2022 alone. It works, but it
+  misses most potholes photographed up close, above all the ones full of
+  water. The main README compares it with the current model.
+- `rdd2022-yolov8n.pt` and `rdd2022-yolov8n-v2.pt` were trained on labels
+  where the "pothole" class was really worn lane lines, manhole covers and
+  repair patches. They do not find potholes. The score of the second one
+  was measured on those same labels and is higher than the current
+  model's, so the server would pick it first.
 
 ## A note on downloaded weights
 
