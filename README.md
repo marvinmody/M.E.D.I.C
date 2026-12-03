@@ -280,10 +280,17 @@ When the model reports something it is right four times out of five, and it
 almost never confuses a pothole with a crack. What it does not do is find
 most of them in these photos. It reports about one labeled pothole in three,
 and under half when the ones flagged for review are counted. That is well
-short of the proposed 90% recall. Most potholes in RDD2022 are small and far
-from the camera. Over both classes, recall is best where the camera is close
-to the road: 76% on the Chinese motorbike photos and 55% on the drone
-photos, against 17% on the Czech and 27% on the Indian dashcam photos.
+short of the proposed 90% recall.
+
+How many it finds depends on where the photo is from. Half of the test
+potholes, 445 of 885, are in the photos from India, where the labels often
+cover a whole stretch of broken or unpaved road. It reports 24% of those,
+38% of the 331 in the photos from Japan and 33 of the 37 on the Chinese
+motorbike photos. Without India it is 39%. The size of the pothole matters
+less: it reports 28% of the potholes that are 16 to 32 pixels long in the
+640 pixel picture the model sees, and 38% of those over 160 pixels. Until 3
+December we wrote here that most misses are small and far away. Counting
+them showed that this is not the reason.
 
 ### Potholes photographed up close
 
@@ -333,8 +340,7 @@ fourth box on a water-filled hole at the edge of the road.
 
 What it still gets wrong:
 
-- In the RDD2022 photos, where most potholes are small and far away, it
-  reports a third of them.
+- In the RDD2022 photos it reports a third of the potholes.
 - Things shaped like a hole can be reported as one: a sunken manhole cover,
   a drain grate, a repair patch, a footprint in concrete, a dark shadow.
 - A pothole that fills most of the photo can get two overlapping boxes and

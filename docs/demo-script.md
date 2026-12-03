@@ -149,11 +149,10 @@ the sidebar. Demo flights are listed separately below it.
   because the 12 drone photos only have cracks in them.
 - Be straight about the numbers. On 4,561 test photos it reports 43% of the
   labeled defects, and 60% if we count the ones it flags for review. When it
-  does report something it is right 80% of the time. The potholes in those
-  photos are small and far away, and it reports a third of them. On close-up
-  pothole photos from a set it never trained on it reports two thirds. The
-  hand-tuned detector from the demo flight found 3% on the same kind of
-  photos.
+  does report something it is right 80% of the time. Of the potholes in those
+  photos it reports a third. On close-up pothole photos from a set it never
+  trained on it reports two thirds. The hand-tuned detector from the demo
+  flight found 3% on the same kind of photos.
 
 ## 7. The report (20 seconds)
 
@@ -181,10 +180,13 @@ and the top bar says which is which.
 
 **Why is recall so low?** Most misses are cracks. They are long and thin, and
 RDD2022's labels box them inconsistently, so a reasonable detection often
-doesn't overlap the label enough to count. The potholes it misses are mostly
-small and far from the camera. We trained the smallest YOLO model for 50
-epochs on a laptop, and the score had levelled off by the end, so training
-longer won't fix the rest. More photos do. Adding about 1,000 close-up and
+doesn't overlap the label enough to count. For potholes it depends on where
+the photo is from. Half of the test potholes are in the photos from India,
+where the labels often cover a whole stretch of broken road, and it reports
+a quarter of those. On the rest it reports 39%. It is not their size: small
+and large ones are missed about equally. We trained the smallest YOLO model
+for 50 epochs on a laptop, and the score had levelled off by the end, so
+training longer won't fix the rest. More photos do. Adding about 1,000 close-up and
 drone photos of potholes took pothole recall on held-back photos of that
 kind from under 20% to over 60%. Adding our own labeled photos is the next
 step.
