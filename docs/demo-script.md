@@ -183,13 +183,20 @@ RDD2022's labels box them inconsistently, so a reasonable detection often
 doesn't overlap the label enough to count. For potholes it depends on where
 the photo is from. Half of the test potholes are in the photos from India,
 where the labels often cover a whole stretch of broken road, and it reports
-a quarter of those. On the rest it reports 39%. It is not their size: small
-and large ones are missed about equally. We trained the smallest YOLO model
-for 50 epochs on a laptop, and the score had levelled off by the end, so
-training longer won't fix the rest. More photos do. Adding about 1,000 close-up and
-drone photos of potholes took pothole recall on held-back photos of that
-kind from under 20% to over 60%. Adding our own labeled photos is the next
-step.
+a quarter of those. On the rest it reports 39%. Size matters less: it
+reports 28% of the small ones and 38% of the largest. We trained the
+smallest YOLO model for 50 epochs on a laptop, and the score had levelled
+off by the end, so training longer won't fix the rest. More photos do.
+Adding about 1,000 close-up and drone photos of potholes took pothole recall
+on held-back photos of that kind from under 20% to over 60%. Adding our own
+labeled photos is the next step.
+
+**What does it get wrong?** Things shaped like a hole. On 49 photos of
+manhole covers, drains and plain road it was not trained on, it reports a
+pothole on 13. We trained a version with photos like those added. It does it
+on 5 of the 49, but it also misses more real potholes, 2 to 5 points of
+recall on most of our close-up sets, so we kept the first one. Every report
+goes to a person for review before anything is done about it.
 
 **How accurate is the location?** In the simulation the pins land about
 0.4 m from where the simulator put each defect. The requirement is 5 m.

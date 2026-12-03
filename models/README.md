@@ -44,6 +44,15 @@ UAV Image Dataset (Pardede et al., MIT) and the UNETI Road Damage
 Segmentation Dataset (Le et al., CC BY 4.0). Credit them if you share the
 weights or results from it. The full credits are in `docs/datasets.md`.
 
+## Models we tried
+
+`models/candidates/` is for a model that is still being tested. The server
+does not look there. `medic-yolov8n-v5.pt` is v4 trained further with photos
+of manhole covers and drains, and also used the photos from RoadAb-India
+2026 and Wikimedia Commons credited in `docs/datasets.md`. It raises fewer
+false alarms on those and misses more potholes, so it did not replace v4.
+The main README has the numbers.
+
 ## Older models
 
 If you still have these, keep them out of this folder (we moved ours to

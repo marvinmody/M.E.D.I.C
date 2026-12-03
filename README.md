@@ -342,7 +342,10 @@ What it still gets wrong:
 
 - In the RDD2022 photos it reports a third of the potholes.
 - Things shaped like a hole can be reported as one: a sunken manhole cover,
-  a drain grate, a repair patch, a footprint in concrete, a dark shadow.
+  a drain grate, a repair patch, a footprint in concrete, a dark shadow. On
+  49 photos of covers, drains and plain road from Wikimedia Commons it
+  reports a pothole on 13, and something on 5 of 52 photos of manhole covers
+  in India.
 - A pothole that fills most of the photo can get two overlapping boxes and
   is then counted twice.
 - Crack recall on RDD2022 is a point lower than before, 45.3% against 46.6%.
@@ -351,9 +354,33 @@ What it still gets wrong:
 
 The validation score rose by a quarter of a point over the last five epochs,
 so training this model longer on the same photos will not close these gaps.
-More photos of what it gets wrong will, and `docs/datasets.md` says which
-set we would add next. The weights are not in the repo, so train them as
-below.
+The weights are not in the repo, so train them as below.
+
+### A try at fewer false alarms
+
+`medic-yolov8n-v5` is v4 trained for 12 more epochs at a low learning rate,
+with 212 photos of manhole covers, drains and plain or patched road added as
+photos with no pothole. On other photos of that kind, held back from
+training, it raises a false alarm on 5 of 49 instead of 13 (Commons) and on
+3 of 52 instead of 5 (India). But it also finds fewer real potholes. Each
+model is at its own cut-offs, 0.40 for v4 and 0.42 for v5:
+
+| Test photos | Potholes | Recall v4 | Recall v5 | Precision v4 | Precision v5 |
+| --- | --- | --- | --- | --- | --- |
+| RDD2022 test | 885 | 31.5% | 33.7% | 78.2% | 77.0% |
+| Kent close-ups | 106 | 74.5% | 70.8% | 86.8% | 88.2% |
+| Low drone flights | 138 | 63.8% | 58.7% | 65.7% | 68.1% |
+| UNETI phone photos | 21 | 61.9% | 61.9% | 81.2% | 86.7% |
+| Bandung phone photos | 263 | 67.3% | 65.4% | 79.4% | 79.6% |
+| Albania phone photos | 23 | 47.8% | 43.5% | 37.9% | 35.7% |
+| India check | 625 | 31.7% | 28.6% | 63.7% | 65.3% |
+
+Recall is lower on five of the seven sets and precision a little higher on
+five. The mAP@0.5 does not depend on the cut-offs. It is the same on RDD2022
+(57.3% against 57.4%) and 1.7 to 5.7 points lower on each of the other six.
+The rule we set before measuring was that a new model has to be better
+overall to replace the old one, so v4 stays. The false alarms on covers and
+drains are still open.
 
 Until 3 December the first table showed two earlier models with a pothole
 recall of 56% and 62%. Those numbers were wrong. The dataset export they
@@ -380,13 +407,25 @@ Norway) and writes 21,161 training, 4,502 validation and 4,561 test photos.
 The labels come from the official RDD2022 archive. That is 13 GB, but only
 the small annotation files are read out of it.
 
-`prepare_extra_datasets.py` downloads the five smaller sets (about 1.1 GB)
-and writes 969 training, 121 validation and 380 test photos to
-`data/extra/`, with a `data.yaml` that trains on both folders. Two of the
-five sets are never trained on and only add test photos. The extra training
-photos are about 4% of all training photos, so `data.yaml` lists their
-folder three times and the model sees each of them three times per epoch.
-The top of the script says what we left out of each set and why.
+`prepare_extra_datasets.py` downloads the seven smaller sets (about 4.2 GB,
+3 GB of it for the manhole photos from India) and writes 1,181 training, 145
+validation and 481 test photos to `data/extra/`, with a `data.yaml` that
+trains on both folders. Two of the seven sets are never trained on and only
+add test photos. The extra training photos are about 5% of all training
+photos, so `data.yaml` lists their folder three times and the model sees
+each of them three times per epoch. The top of the script says what we left
+out of each set and why.
+
+v4 was trained before `india_manholes` and `commons` were added, on 969
+extra training photos. The scripts as they were then are in commit
+`af6c11f`. The photos of the other five sets and their splits have not
+changed since. v5 was trained on all of it, starting from v4:
+
+```bash
+python scripts/train_yolo.py --data data/extra/data.yaml --base models/medic-yolov8n-v4.pt \
+    --epochs 12 --batch 32 --workers 2 --val-workers 0 --lr0 0.002 --optimizer SGD \
+    --warmup-epochs 0 --close-mosaic 4 --name medic-yolov8n-v5
+```
 
 Fifty epochs take about three and three quarter hours on an RTX 4060 laptop
 GPU. `--workers 2 --val-workers 0` keeps the memory use down on a 16 GB
@@ -426,13 +465,15 @@ python scripts/evaluate.py --data data/india_check --annotations test_annotation
 
 Prints classification accuracy, precision, recall, F1, mAP@0.5,
 mAP@0.5:0.95, the false alarm rate on defect-free photos, a confusion matrix
-and a breakdown by country, and saves it all as
+and recall per class for each country, and saves it all as
 `MEDIC_MM-02_<date>_Trial01_<detector>_Evaluation.json` with the model
 checksum, thresholds and git commit.
 
 `--condition` picks one of the extra sets: `kent`, `uav_potholes`, `uneti`,
-`bandung` or `albania`. Measure them one at a time and read only the pothole
-row, except for `albania`, the one set with crack labels. `--include-review`
+`bandung`, `albania`, `india_manholes` or `commons`. Measure them one at a
+time and read only the pothole row, except for `albania`, the one set with
+crack labels. The last two have no potholes in them, so read only the false
+alarm rate there. `--include-review`
 also counts what was flagged for review, and `--trial` sets the number in
 the file name. The India check is a 3 GB download of photos we do not train
 on, see [docs/datasets.md](docs/datasets.md).
