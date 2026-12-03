@@ -235,7 +235,7 @@ def main() -> None:
 
     out = Path(args.out)
     session = requests.Session()
-    session.headers["User-Agent"] = "medic-dataset-prep/0.1"
+    session.headers["User-Agent"] = "dataset-prep/0.1"
     xml_root = out / "official_xml"
     manifest = []
     totals = Counter()
