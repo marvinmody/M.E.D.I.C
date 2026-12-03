@@ -350,10 +350,8 @@ def checksum(path: Path, kind: str) -> str:
     return digest.hexdigest()
 
 
-def fetch(name: str, downloads: Path) -> Path:
-    """Download and unpack one source. Returns the folder with its files."""
-    source = SOURCES[name]
-    folder = downloads / name
+def download(name: str, source: dict, folder: Path) -> Path:
+    """The source's archive in this folder. Downloaded if it is not there or does not match its checksum."""
     archive = folder / source["file"]
     kind = "sha256" if "sha256" in source else "md5" if "md5" in source else None
     if not archive.is_file() or (kind and checksum(archive, kind) != source[kind]):
@@ -369,6 +367,14 @@ def fetch(name: str, downloads: Path) -> Path:
         if kind and checksum(part, kind) != source[kind]:
             raise RuntimeError(f"{name}: {source['file']} does not match its published {kind} checksum")
         part.replace(archive)
+    return archive
+
+
+def fetch(name: str, downloads: Path) -> Path:
+    """Download and unpack one source. Returns the folder with its files."""
+    source = SOURCES[name]
+    folder = downloads / name
+    archive = download(name, source, folder)
     unpacked = folder / "unpacked"
     if not (unpacked / ".done").is_file():
         shutil.rmtree(unpacked, ignore_errors=True)
