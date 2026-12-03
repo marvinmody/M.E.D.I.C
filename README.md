@@ -305,16 +305,18 @@ those. Crack recall was not affected: it was 45.9% then and is 46.6% now.
 pip install -r requirements-yolo.txt
 python scripts/prepare_rdd2022.py
 python scripts/train_yolo.py --data data/rdd2022/data.yaml --base yolov8n.pt \
-    --epochs 40 --batch 32 --workers 2 --name rdd2022-yolov8n-v2
+    --epochs 50 --batch 32 --workers 2 --name rdd2022-yolov8n-v3
 ```
 
-`prepare_rdd2022.py` downloads RDD2022 (about 2.3 GB without Norway) and
-writes 21,161 training, 4,502 validation and 4,561 test photos. Forty epochs
-take about six hours on an RTX 4060 laptop GPU, and `--workers 2` keeps the
+`prepare_rdd2022.py` downloads the RDD2022 photos (about 2.3 GB without
+Norway) and writes 21,161 training, 4,502 validation and 4,561 test photos.
+The labels come from the official RDD2022 archive. That is 13 GB, but only
+the small annotation files are read out of it. Fifty epochs take about three
+and a half hours on an RTX 4060 laptop GPU, and `--workers 2` keeps the
 memory use down on a 16 GB laptop. Keep the laptop plugged in and stop it
-from going to sleep, because training stands still while it sleeps. If a run
-is interrupted, `--resume data/generated/runs/<name>/weights/last.pt`
-continues it.
+from going to sleep. Training runs at half speed on battery and stands still
+while the laptop sleeps. If a run is interrupted,
+`--resume data/generated/runs/<name>/weights/last.pt` continues it.
 
 Each run saves the weights and a JSON record of the dataset checksum, seed,
 settings and library versions next to them.
@@ -322,7 +324,7 @@ settings and library versions next to them.
 ### Choosing the confidence cut-offs
 
 ```bash
-python scripts/calibrate_thresholds.py --model models/rdd2022-yolov8n-v2.pt --data data/rdd2022 --write
+python scripts/calibrate_thresholds.py --model models/rdd2022-yolov8n-v3.pt --data data/rdd2022 --write
 ```
 
 This runs the model over the validation photos and picks the lowest cut-off
@@ -334,7 +336,7 @@ the weights and used from then on.
 
 ```bash
 python scripts/evaluate.py --data data/rdd2022 --annotations test_annotations.json \
-    --detector models/rdd2022-yolov8n-v2.pt
+    --detector models/rdd2022-yolov8n-v3.pt
 ```
 
 Prints classification accuracy, precision, recall, F1, mAP@0.5,
