@@ -30,15 +30,20 @@ code path works. It will not detect real potholes.
 
 ## The RDD2022 model
 
-`rdd2022-yolov8n-v2.pt` is what the main README's "Training" section
-produces: YOLOv8n fine-tuned for 40 epochs on the RDD2022 photos (all
+`rdd2022-yolov8n-v3.pt` is what the main README's "Training" section
+produces: YOLOv8n fine-tuned for 50 epochs on the RDD2022 photos (all
 countries except Norway), four classes (longitudinal, transverse and
 alligator cracks, and potholes) that MEDIC reports as crack or pothole. Its
 JSON file has the checksums, the final validation scores and the confidence
-cut-offs. `rdd2022-yolov8n.pt` is the earlier 12 epoch run. It scores lower,
-so the server only uses it when the 40 epoch one is missing. It was
-trained on RDD2022 (Arya et al., CC BY-SA 4.0), so credit the dataset if you
-share the weights or results from it.
+cut-offs. It was trained on RDD2022 (Arya et al., CC BY-SA 4.0), so credit
+the dataset if you share the weights or results from it.
+
+Two earlier models, `rdd2022-yolov8n.pt` and `rdd2022-yolov8n-v2.pt`, were
+trained on labels where the "pothole" class was really worn lane lines,
+manhole covers and repair patches. They do not find potholes. If you still
+have them, keep them out of this folder (we moved ours to `models/retired/`).
+Their validation scores were measured on those same labels and look higher
+than the v3 score, so the server would pick them first.
 
 ## A note on downloaded weights
 
